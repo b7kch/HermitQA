@@ -1,0 +1,16 @@
+{
+  "name": "hermitqa",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HermitQA root package for Vercel serverless deployment",
+  "scripts": {
+    "start": "node backend/server.js"
+  },
+  "dependencies": {
+    "@sparticuz/chromium": "^131.0.1",
+    "@supabase/supabase-js": "^2.47.10",
+    "express": "^4.21.1",
+    "playwright": "^1.49.1",
+    "playwright-core": "^1.49.1"
+  }
+}

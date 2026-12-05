@@ -112,6 +112,10 @@ app.post("/api/audit", async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`HermitQA backend listening on http://localhost:${PORT}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`HermitQA backend listening on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
