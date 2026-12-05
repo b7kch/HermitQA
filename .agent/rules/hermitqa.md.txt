@@ -1,0 +1,7 @@
+# HermitQA Workspace Rules
+- Follow @HANDOVER.md strictly. Never change ports (4000, 4001, 5000, 5173), folder paths, nodeIds, or the JSON data contracts in Section 4.
+- 100% local-first and deterministic. No multi-turn LLM browser loops, no cloud DBs, no Docker.
+- Target guard: only scan localhost/127.0.0.1 URLs and folders resolving inside the workspace root (utils/guard.js).
+- Any LLM output (Phase 7) is untrusted: it can only propose JSON edits, and every patch must pass all 10 gates in Section 8 before applying.
+- Use Playwright locators (getByRole, getByLabel). Verify the exact accessibility-snapshot API for the installed Playwright version before writing DAST code.
+- Always run the phase Exit Gate command in the terminal before declaring a phase complete.

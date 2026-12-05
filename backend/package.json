@@ -1,0 +1,13 @@
+{
+  "name": "hermitqa-backend",
+  "version": "1.0.0",
+  "description": "HermitQA deterministic SAST + DAST audit backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.1",
+    "playwright": "^1.49.1"
+  }
+}

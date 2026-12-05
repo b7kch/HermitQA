@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HermitQA — Automated Security &amp; QA Audit</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #131a26;
+      --surface-2: #1a2333;
+      --border: #263248;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --critical: #ef4444;
+      --high: #f97316;
+      --medium: #eab308;
+      --pass: #10b981;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .audit-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    .field label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .field input {
+      width: 100%;
+      padding: 10px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    .run-btn {
+      align-self: end;
+      padding: 10px 20px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      height: 40px;
+    }
+    .run-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .summary-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: none;
+    }
+    .summary-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .gate-badge {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      letter-spacing: 0.03em;
+    }
+    .gate-DO_NOT_SHIP { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid var(--critical); }
+    .gate-REVIEW_NEEDED { background: rgba(249, 115, 22, 0.18); color: #fdba74; border: 1px solid var(--high); }
+    .gate-NO_BLOCKERS_DETECTED { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; border: 1px solid var(--pass); }
+    .counts {
+      display: flex;
+      gap: 16px;
+      font-size: 0.9rem;
+    }
+    .coverage-line {
+      margin-top: 10px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+    }
+    .error-banner {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid var(--critical);
+      color: #fca5a5;
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      display: none;
+    }
+    .issues-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .issue-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .issue-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+    .sev-CRITICAL { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .sev-HIGH { background: rgba(249, 115, 22, 0.2); color: #fdba74; }
+    .sev-MEDIUM { background: rgba(234, 179, 8, 0.2); color: #fde047; }
+    .ev-tag { background: var(--surface-2); color: #93c5fd; border: 1px solid var(--border); }
+    .owasp-tag { background: var(--surface-2); color: var(--muted); }
+    .issue-title {
+      font-weight: 600;
+      font-size: 1rem;
+      margin: 4px 0 6px;
+    }
+    .issue-meta {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .reproduce-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      overflow-x: auto;
+      margin-top: 8px;
+    }
+    .screenshot-wrap {
+      margin-top: 12px;
+    }
+    .screenshot-wrap img {
+      max-width: 100%;
+      max-height: 360px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    @media (max-width: 720px) {
+      .audit-bar { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>HermitQA</h1>
+        <div class="subtitle">Deterministic SAST + Playwright DAST Prototype</div>
+      </div>
+    </header>
+
+    <div class="audit-bar">
+      <div class="field">
+        <label for="target-url">Target URL</label>
+        <input id="target-url" type="text" value="http://localhost:4000" />
+      </div>
+      <div class="field">
+        <label for="folder-path">Folder Path</label>
+        <input id="folder-path" type="text" value="../demo-app" />
+      </div>
+      <button id="run-audit-btn" class="run-btn">Run Audit</button>
+    </div>
+
+    <div id="error-banner" class="error-banner"></div>
+
+    <section id="summary-panel" class="summary-panel">
+      <div class="summary-top">
+        <span id="release-gate-badge" class="gate-badge"></span>
+        <div id="counts" class="counts"></div>
+      </div>
+      <div id="coverage-line" class="coverage-line"></div>
+    </section>
+
+    <section id="issues-grid" class="issues-grid"></section>
+  </div>
+
+  <script>
+    const runBtn = document.getElementById("run-audit-btn");
+    const targetUrlEl = document.getElementById("target-url");
+    const folderPathEl = document.getElementById("folder-path");
+    const errorBanner = document.getElementById("error-banner");
+    const summaryPanel = document.getElementById("summary-panel");
+    const gateBadge = document.getElementById("release-gate-badge");
+    const countsEl = document.getElementById("counts");
+    const coverageEl = document.getElementById("coverage-line");
+    const issuesGrid = document.getElementById("issues-grid");
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    runBtn.addEventListener("click", async () => {
+      errorBanner.style.display = "none";
+      runBtn.disabled = true;
+      runBtn.textContent = "Auditing...";
+      issuesGrid.innerHTML = "";
+
+      try {
+        const res = await fetch("/api/audit", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetUrl: targetUrlEl.value.trim(),
+            folderPath: folderPathEl.value.trim(),
+          }),
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorBanner.textContent = data.error || "Audit failed.";
+          errorBanner.style.display = "block";
+          summaryPanel.style.display = "none";
+          return;
+        }
+
+        const gateClass = "gate-" + data.releaseGate.replace(/\s+/g, "_");
+        gateBadge.className = "gate-badge " + gateClass;
+        gateBadge.textContent = data.releaseGate;
+
+        countsEl.innerHTML =
+          `<span>Critical: <strong>${data.summary.critical}</strong></span>` +
+          `<span>High: <strong>${data.summary.high}</strong></span>` +
+          `<span>Medium: <strong>${data.summary.medium}</strong></span>` +
+          `<span>Pass Rate: <strong>${data.summary.passRate}%</strong></span>`;
+
+        const cov = data.coverage;
+        coverageEl.textContent =
+          `Coverage: appBooted=${cov.appBooted} | filesScanned=${cov.filesScanned} | ` +
+          `checksRun=${cov.checksRun} | checksSkipped=${cov.checksSkipped} | ` +
+          `endpointsProbed=${cov.endpointsProbed} | notChecked: ${cov.notChecked.join(", ")}`;
+
+        summaryPanel.style.display = "block";
+
+        for (const issue of data.issues) {
+          const card = document.createElement("article");
+          card.className = "issue-card";
+
+          const screenshotHtml = issue.beforeScreenshot
+            ? `<div class="screenshot-wrap"><img src="${issue.beforeScreenshot}" alt="Before screenshot for ${escapeHtml(issue.title)}" /></div>`
+            : "";
+
+          card.innerHTML = `
+            <div class="issue-header">
+              <span class="pill sev-${escapeHtml(issue.severity)}">${escapeHtml(issue.severity)}</span>
+              <span class="pill ev-tag">${escapeHtml(issue.evidenceType)}</span>
+              <span class="pill owasp-tag">${escapeHtml(issue.owasp)}</span>
+              <span class="pill owasp-tag">${escapeHtml(issue.engine)} / ${escapeHtml(issue.nodeId)}</span>
+            </div>
+            <div class="issue-title">${escapeHtml(issue.title)}</div>
+            <div class="issue-meta"><strong>Target:</strong> ${escapeHtml(issue.target)} &mdash; ${escapeHtml(issue.evidence)}</div>
+            <div class="reproduce-box">$ ${escapeHtml(issue.reproduce)}</div>
+            ${screenshotHtml}
+          `;
+          issuesGrid.appendChild(card);
+        }
+      } catch (err) {
+        errorBanner.textContent = "Network error running audit: " + err.message;
+        errorBanner.style.display = "block";
+      } finally {
+        runBtn.disabled = false;
+        runBtn.textContent = "Run Audit";
+      }
+    });
+  </script>
+</body>
+</html>
