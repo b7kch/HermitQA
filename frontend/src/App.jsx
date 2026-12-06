@@ -12,11 +12,13 @@ const API_BASE = IS_DEMO_MODE ? "" : "http://localhost:5000";
 export default function App() {
   const [auditRun, setAuditRun] = useState(null);
   const [flowGraph, setFlowGraph] = useState(null);
-  const [fixesData, setFixesData] = useState(null);
+  const [fixPreviews, setFixPreviews] = useState({});
+  const [verificationData, setVerificationData] = useState(null);
   const [activeMode, setActiveMode] = useState("buggy");
   const [activeTab, setActiveTab] = useState("findings");
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedIssue, setSelectedIssue] = useState(null);
+  const [lastFolder, setLastFolder] = useState("../demo-app");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -56,6 +58,8 @@ export default function App() {
     setError("");
     setWarning("");
     setSelectedIssue(null);
+    setSelectedNodeId(null);
+    setLastFolder(folderPath);
     try {
       const res = await fetch(`${API_BASE}/api/audit`, {
         method: "POST",
@@ -79,7 +83,12 @@ export default function App() {
       };
       setAuditRun(normalized);
       setActiveMode("live");
-      setSelectedNodeId(null);
+
+      if (normalized.coverage && normalized.coverage.appBooted === false) {
+        setWarning(
+          `Target app was not reachable at ${url}. Showing static (SAST) findings only.`
+        );
+      }
 
       try {
         const gRes = await fetch(
@@ -102,105 +111,150 @@ export default function App() {
       } catch {
         setFlowGraph(null);
       }
-      if (normalized.coverage && normalized.coverage.appBooted === false) {
-        setWarning(
-          `Target app was not reachable at ${url}. Showing static (SAST) findings only.`
-        );
-      }
     } catch {
-      setError(
-        `Backend not running at ${API_BASE}. Start it locally with: npm run audit`
-      );
+      setError(`Backend not running at ${API_BASE}. Start it locally with: npm run audit`);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function runLivePreview(issue) {
+    if (IS_DEMO_MODE || !auditRun) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/preview-fix`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: auditRun.targetUrl,
+          issueId: issue.id,
+          issueType: issue.issueType,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setFixPreviews((prev) => ({
+          ...prev,
+          [issue.issueType]: {
+            ...data,
+            beforeScreenshot: data.beforeScreenshot?.startsWith("/screenshots/")
+              ? `${API_BASE}${data.beforeScreenshot}`
+              : data.beforeScreenshot,
+            afterScreenshot: data.afterScreenshot?.startsWith("/screenshots/")
+              ? `${API_BASE}${data.afterScreenshot}`
+              : data.afterScreenshot,
+          },
+        }));
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  async function runLiveVerify(issue) {
+    if (IS_DEMO_MODE || !auditRun) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/verify-fix`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: auditRun.targetUrl,
+          folderPath: lastFolder,
+          issueType: issue.issueType,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setVerificationData((prev) => ({
+          ...(prev || {}),
+          passed: {
+            ...(prev?.passed || {}),
+            [issue.issueType]: {
+              ...data,
+              afterScreenshot: data.afterScreenshot?.startsWith("/screenshots/")
+                ? `${API_BASE}${data.afterScreenshot}`
+                : data.afterScreenshot,
+            },
+          },
+        }));
+      }
+    } catch {
+      // ignore
     }
   }
 
   useEffect(() => {
     if (IS_DEMO_MODE) {
       loadRecordedRun("./demo/run-001.json", "buggy");
-      fetch("./demo/run-001-fixes.json", { cache: "no-store" })
+      fetch("./demo/fixes/fix-previews.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : {}))
+        .then((data) => setFixPreviews(data || {}))
+        .catch(() => setFixPreviews({}));
+      fetch("./demo/verification.json", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((data) => setFixesData(data))
-        .catch(() => setFixesData(null));
+        .then((data) => setVerificationData(data))
+        .catch(() => setVerificationData(null));
     }
   }, []);
 
   return (
-    <div
-      className="min-h-screen w-full ambient-backdrop"
-      style={{ backgroundColor: "var(--bg-canvas)" }}
-    >
-      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8 flex flex-col gap-5">
-        <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="h-7 w-7 rounded-lg flex items-center justify-center text-xs font-bold"
-              style={{
-                background: "var(--grad-primary)",
-                color: "var(--text-primary)",
-              }}
+    <div className="min-h-screen w-full">
+      <header className="mx-auto max-w-5xl px-4 pt-5 pb-3 sm:px-6 sm:pt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-3">
+            <img
+              src="./brand/hermitqa-logo.png"
+              alt="HermitQA"
+              className="h-8 sm:h-10 w-auto object-contain"
+            />
+            <span
+              className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+              style={
+                IS_DEMO_MODE
+                  ? {
+                      color: "var(--med)",
+                      backgroundColor: "var(--med-bg)",
+                      border: "1px solid rgba(245, 197, 66, 0.4)",
+                    }
+                  : {
+                      color: "var(--ok)",
+                      backgroundColor: "var(--ok-bg)",
+                      border: "1px solid rgba(52, 211, 153, 0.4)",
+                    }
+              }
             >
-              HQ
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight" style={{ color: "var(--text-primary)" }}>
-                  HermitQA
-                </h1>
-                <span
-                  className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-                  style={
-                    IS_DEMO_MODE
-                      ? {
-                          color: "var(--status-high)",
-                          backgroundColor: "var(--status-high-bg)",
-                          border: "1px solid rgba(245, 158, 11, 0.35)",
-                        }
-                      : {
-                          color: "var(--status-verified)",
-                          backgroundColor: "var(--status-verified-bg)",
-                          border: "1px solid rgba(16, 185, 129, 0.35)",
-                        }
-                  }
-                >
-                  {IS_DEMO_MODE ? "DEMO" : "LIVE"}
-                </span>
-              </div>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                Deterministic SAST + DAST Release Gate
-              </p>
-            </div>
+              {IS_DEMO_MODE ? "DEMO" : "LIVE"}
+            </span>
           </div>
+          <p className="text-xs" style={{ color: "var(--text-2)" }}>
+            Deterministic QA and security checks
+          </p>
+        </div>
 
-          {IS_DEMO_MODE && (
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => loadRecordedRun("./demo/run-001.json", "buggy")}
-                className="btn-primary-gradient rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold disabled:opacity-60"
-              >
-                Replay recorded run
-              </button>
+        {IS_DEMO_MODE && (
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => loadRecordedRun("./demo/run-001.json", "buggy")}
+              className="btn-primary px-4 py-2 text-xs sm:text-sm font-semibold disabled:opacity-60"
+            >
+              Replay recorded run
+            </button>
 
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => loadRecordedRun("./demo/run-002-fixed.json", "fixed")}
-                className="rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold transition-colors disabled:opacity-60"
-                style={{
-                  backgroundColor: activeMode === "fixed" ? "var(--bg-elevated)" : "transparent",
-                  border: "1px solid var(--accent-purple)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                Show audit after fixes
-              </button>
-            </div>
-          )}
-        </header>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => loadRecordedRun("./demo/run-002-fixed.json", "fixed")}
+              className="btn-ghost px-4 py-2 text-xs sm:text-sm font-semibold disabled:opacity-60"
+            >
+              Show audit after fixes
+            </button>
+          </div>
+        )}
+      </header>
+      <div className="header-line w-full" />
 
+      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6 flex flex-col gap-5">
         {IS_DEMO_MODE ? (
           <DemoBanner />
         ) : (
@@ -210,12 +264,8 @@ export default function App() {
         {warning && (
           <div
             role="status"
-            className="rounded-lg px-4 py-3 text-xs sm:text-sm"
-            style={{
-              backgroundColor: "var(--status-high-bg)",
-              border: "1px solid rgba(245, 158, 11, 0.35)",
-              color: "var(--status-high)",
-            }}
+            className="card px-4 py-3 text-xs sm:text-sm"
+            style={{ color: "var(--high)" }}
           >
             {warning}
           </div>
@@ -224,12 +274,8 @@ export default function App() {
         {error && (
           <div
             role="alert"
-            className="rounded-lg px-4 py-3 text-xs sm:text-sm"
-            style={{
-              backgroundColor: "var(--status-critical-bg)",
-              border: "1px solid rgba(239, 68, 68, 0.35)",
-              color: "var(--status-critical)",
-            }}
+            className="card px-4 py-3 text-xs sm:text-sm"
+            style={{ color: "var(--crit)" }}
           >
             {error}
           </div>
@@ -241,7 +287,7 @@ export default function App() {
           role="tablist"
           aria-label="Audit views"
           className="flex items-center gap-2 border-b pb-2"
-          style={{ borderColor: "var(--border-subtle)" }}
+          style={{ borderColor: "rgba(208, 120, 248, 0.18)" }}
         >
           <button
             type="button"
@@ -250,9 +296,9 @@ export default function App() {
             onClick={() => setActiveTab("findings")}
             className="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors"
             style={{
-              backgroundColor: activeTab === "findings" ? "var(--bg-elevated)" : "transparent",
-              border: activeTab === "findings" ? "1px solid var(--border-purple)" : "1px solid transparent",
-              color: activeTab === "findings" ? "var(--text-primary)" : "var(--text-secondary)",
+              backgroundColor: activeTab === "findings" ? "var(--bg-2)" : "transparent",
+              border: activeTab === "findings" ? "1px solid var(--v-400)" : "1px solid transparent",
+              color: activeTab === "findings" ? "var(--text-1)" : "var(--text-2)",
             }}
           >
             Findings ({auditRun?.issues?.length ?? 0})
@@ -264,9 +310,9 @@ export default function App() {
             onClick={() => setActiveTab("graph")}
             className="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors"
             style={{
-              backgroundColor: activeTab === "graph" ? "var(--bg-elevated)" : "transparent",
-              border: activeTab === "graph" ? "1px solid var(--border-purple)" : "1px solid transparent",
-              color: activeTab === "graph" ? "var(--text-primary)" : "var(--text-secondary)",
+              backgroundColor: activeTab === "graph" ? "var(--bg-2)" : "transparent",
+              border: activeTab === "graph" ? "1px solid var(--v-400)" : "1px solid transparent",
+              color: activeTab === "graph" ? "var(--text-1)" : "var(--text-2)",
             }}
           >
             Code Flow Graph
@@ -292,11 +338,15 @@ export default function App() {
             onOpenIssue={setSelectedIssue}
           />
         )}
-      </div>
+      </main>
 
       <FindingDrawer
         issue={selectedIssue}
-        fixesData={activeMode === "buggy" ? fixesData : null}
+        isDemoMode={IS_DEMO_MODE}
+        fixPreviews={activeMode === "buggy" || activeMode === "live" ? fixPreviews : {}}
+        verificationData={activeMode === "buggy" || activeMode === "live" ? verificationData : null}
+        onRunLivePreview={runLivePreview}
+        onRunLiveVerify={runLiveVerify}
         onClose={() => setSelectedIssue(null)}
       />
     </div>

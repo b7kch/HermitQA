@@ -10,20 +10,9 @@ export default function AuditBar({ onRunAudit, loading }) {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="rounded-xl p-4 flex flex-col gap-3 sm:flex-row sm:items-end"
-      style={{
-        backgroundColor: "var(--bg-card)",
-        border: "1px solid var(--border-subtle)",
-      }}
-    >
+    <form onSubmit={handleSubmit} className="card p-4 flex flex-col gap-3 sm:flex-row sm:items-end">
       <div className="flex-1 min-w-0 flex flex-col gap-1">
-        <label
-          htmlFor="audit-url"
-          className="text-xs font-medium"
-          style={{ color: "var(--text-secondary)" }}
-        >
+        <label htmlFor="audit-url" className="text-xs font-medium" style={{ color: "var(--text-2)" }}>
           Target URL
         </label>
         <input
@@ -32,21 +21,17 @@ export default function AuditBar({ onRunAudit, loading }) {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="http://localhost:4000"
-          className="w-full rounded-lg px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none"
+          className="w-full rounded-lg px-3 py-2 text-xs sm:text-sm font-mono"
           style={{
-            backgroundColor: "var(--bg-canvas)",
-            border: "1px solid var(--border-subtle)",
-            color: "var(--text-primary)",
+            backgroundColor: "var(--bg-0)",
+            border: "1px solid rgba(208, 120, 248, 0.24)",
+            color: "var(--text-1)",
           }}
         />
       </div>
 
       <div className="flex-1 min-w-0 flex flex-col gap-1">
-        <label
-          htmlFor="audit-folder"
-          className="text-xs font-medium"
-          style={{ color: "var(--text-secondary)" }}
-        >
+        <label htmlFor="audit-folder" className="text-xs font-medium" style={{ color: "var(--text-2)" }}>
           Project Folder
         </label>
         <input
@@ -55,11 +40,11 @@ export default function AuditBar({ onRunAudit, loading }) {
           value={folderPath}
           onChange={(e) => setFolderPath(e.target.value)}
           placeholder="../demo-app"
-          className="w-full rounded-lg px-3 py-2 text-xs sm:text-sm font-mono focus:outline-none"
+          className="w-full rounded-lg px-3 py-2 text-xs sm:text-sm font-mono"
           style={{
-            backgroundColor: "var(--bg-canvas)",
-            border: "1px solid var(--border-subtle)",
-            color: "var(--text-primary)",
+            backgroundColor: "var(--bg-0)",
+            border: "1px solid rgba(208, 120, 248, 0.24)",
+            color: "var(--text-1)",
           }}
         />
       </div>
@@ -67,7 +52,7 @@ export default function AuditBar({ onRunAudit, loading }) {
       <button
         type="submit"
         disabled={loading}
-        className="btn-primary-gradient rounded-lg px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap disabled:opacity-60"
+        className="btn-primary px-4 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap disabled:opacity-60"
       >
         {loading ? "Running audit..." : "Run live audit"}
       </button>

@@ -14,7 +14,7 @@ async function saveShot(page, prefix, suffix) {
   return `/screenshots/${filename}`;
 }
 
-async function runVirtualFix(targetUrl, issueType, runId = `sim_${Date.now()}`) {
+async function runVirtualFix(targetUrl, issueType, issueId = null, runId = `sim_${Date.now()}`) {
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
@@ -26,9 +26,15 @@ async function runVirtualFix(targetUrl, issueType, runId = `sim_${Date.now()}`) 
     await page.goto(targetUrl, { waitUntil: "networkidle", timeout: 8000 });
 
     if (issueType === "API_500") {
+      let beforeStatus = 0;
+      const onRes = (res) => {
+        if (res.url().includes("/api/apply-coupon")) beforeStatus = res.status();
+      };
+      page.on("response", onRes);
       await page.locator("#coupon-input").fill("");
       await page.locator("#apply-coupon-btn").click();
       await page.waitForTimeout(350);
+      page.off("response", onRes);
       const beforeScreenshot = await saveShot(page, runId, "api500_sim_before");
 
       await page.route("**/api/apply-coupon", async (route) => {
@@ -45,16 +51,25 @@ async function runVirtualFix(targetUrl, issueType, runId = `sim_${Date.now()}`) 
         await route.continue();
       });
 
+      let afterStatus = 0;
+      const onAfterRes = (res) => {
+        if (res.url().includes("/api/apply-coupon")) afterStatus = res.status();
+      };
+      page.on("response", onAfterRes);
       await page.locator("#coupon-input").fill("");
       await page.locator("#apply-coupon-btn").click();
       await page.waitForTimeout(350);
+      page.off("response", onAfterRes);
       const afterScreenshot = await saveShot(page, runId, "api500_sim_after");
 
       return {
+        issueId,
+        issueType,
         mode: "simulated",
         label: "Simulated preview",
-        issueType,
-        ok: true,
+        ok: beforeStatus >= 500 && afterStatus === 400,
+        checkBefore: `HTTP ${beforeStatus} on empty coupon submission`,
+        checkAfter: `HTTP ${afterStatus} JSON validation response (simulated)`,
         beforeScreenshot,
         afterScreenshot,
         note: "Preview only. Shows intended behavior in-browser, not a fix in the server code.",
@@ -62,33 +77,48 @@ async function runVirtualFix(targetUrl, issueType, runId = `sim_${Date.now()}`) 
     }
 
     if (issueType === "DOM_XSS") {
+      await page.evaluate(() => {
+        window.__XSS_HIT = false;
+      });
       await page.locator("#order-note").fill(XSS_CANARY);
       await page.waitForTimeout(250);
+      const xssBefore = await page.evaluate(() => window.__XSS_HIT === true);
       const beforeScreenshot = await saveShot(page, runId, "xss_sim_before");
 
+      await page.goto(targetUrl, { waitUntil: "networkidle", timeout: 8000 });
+      await page.evaluate(() => {
+        window.__XSS_HIT = false;
+      });
       await page.addScriptTag({
         content: `
           (function() {
             const input = document.getElementById('order-note');
             const preview = document.getElementById('order-note-preview');
             if (input && preview) {
+              const cleanInput = input.cloneNode(true);
+              input.parentNode.replaceChild(cleanInput, input);
               const safeRender = () => {
-                preview.textContent = input.value ? input.value : 'None';
+                preview.textContent = cleanInput.value ? cleanInput.value : 'None';
               };
-              input.addEventListener('input', safeRender);
+              cleanInput.addEventListener('input', safeRender);
               safeRender();
             }
           })();
         `,
       });
-      await page.waitForTimeout(200);
+      await page.locator("#order-note").fill(XSS_CANARY);
+      await page.waitForTimeout(250);
+      const xssAfter = await page.evaluate(() => window.__XSS_HIT === true);
       const afterScreenshot = await saveShot(page, runId, "xss_sim_after");
 
       return {
+        issueId,
+        issueType,
         mode: "simulated",
         label: "Simulated preview",
-        issueType,
-        ok: true,
+        ok: xssBefore === true && xssAfter === false,
+        checkBefore: `window.__XSS_HIT === ${xssBefore}`,
+        checkAfter: `window.__XSS_HIT === ${xssAfter} (textContent patched in-browser)`,
         beforeScreenshot,
         afterScreenshot,
         note: "Preview only. Shows intended behavior in-browser, not a fix in the server code.",
@@ -96,19 +126,30 @@ async function runVirtualFix(targetUrl, issueType, runId = `sim_${Date.now()}`) 
     }
 
     if (issueType === "MOBILE_OVERFLOW") {
+      const dimsBefore = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
       const beforeScreenshot = await saveShot(page, runId, "mobile_sim_before");
 
       await page.addStyleTag({
-        content: `.checkout-container { width: 100% !important; max-width: 460px !important; }`,
+        content: `.checkout-container { width: 100% !important; max-width: 100% !important; box-sizing: border-box !important; }`,
       });
       await page.waitForTimeout(200);
+      const dimsAfter = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
       const afterScreenshot = await saveShot(page, runId, "mobile_sim_after");
 
       return {
+        issueId,
+        issueType,
         mode: "simulated",
         label: "Simulated preview",
-        issueType,
-        ok: true,
+        ok: dimsBefore.scrollWidth > dimsBefore.innerWidth && dimsAfter.scrollWidth <= dimsAfter.innerWidth,
+        checkBefore: `${dimsBefore.scrollWidth}px vs ${dimsBefore.innerWidth}px (overflow)`,
+        checkAfter: `${dimsAfter.scrollWidth}px vs ${dimsAfter.innerWidth}px (fits viewport)`,
         beforeScreenshot,
         afterScreenshot,
         note: "Preview only. Shows intended behavior in-browser, not a fix in the server code.",
@@ -116,10 +157,15 @@ async function runVirtualFix(targetUrl, issueType, runId = `sim_${Date.now()}`) 
     }
 
     return {
+      issueId,
+      issueType,
       mode: "simulated",
       label: "Simulated preview",
-      issueType,
       ok: false,
+      checkBefore: "Not applicable",
+      checkAfter: "Not applicable",
+      beforeScreenshot: null,
+      afterScreenshot: null,
       note: `No simulated preview available for ${issueType}.`,
     };
   } finally {

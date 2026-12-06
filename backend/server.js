@@ -1,10 +1,13 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { validateTarget, validateFolder } = require("./utils/guard");
+const { validateTarget, validateFolder, validateUrl } = require("./utils/guard");
 const { runSast } = require("./engines/sast");
 const { runDast } = require("./engines/dast");
 const { buildFlowGraph } = require("./engines/flowGraph");
+const { runVirtualFix } = require("./engines/virtualFix");
+const { verifyPatch } = require("./engines/realVerify");
+const { FIX_TEMPLATES } = require("./templates/fixTemplates");
 
 const PORT = 5000;
 const DATA_DIR = path.join(__dirname, "data");
@@ -116,6 +119,48 @@ app.get("/api/flow-graph", (req, res) => {
     return res.json(graph);
   } catch (err) {
     return res.status(500).json({ error: err.message || "Flow graph build failed." });
+  }
+});
+
+app.post("/api/preview-fix", async (req, res) => {
+  const { url, targetUrl, issueId, issueType } = req.body || {};
+  const check = validateUrl(url || targetUrl);
+  if (!check.ok) {
+    return res.status(400).json({ error: check.error });
+  }
+  if (!issueType) {
+    return res.status(400).json({ error: "issueType is required." });
+  }
+  try {
+    const preview = await runVirtualFix(check.targetUrl, issueType, issueId || null);
+    return res.json(preview);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "Simulated preview failed." });
+  }
+});
+
+app.post("/api/verify-fix", async (req, res) => {
+  const { url, targetUrl, folderPath, issueType, templateId } = req.body || {};
+  const check = validateTarget(url || targetUrl, folderPath);
+  if (!check.ok) {
+    return res.status(400).json({ error: check.error });
+  }
+  const tpl =
+    (templateId && Object.values(FIX_TEMPLATES).find((t) => t.id === templateId)) ||
+    FIX_TEMPLATES[issueType];
+  if (!tpl) {
+    return res.status(400).json({ error: `No fix template found for ${issueType || templateId}.` });
+  }
+  try {
+    const result = await verifyPatch({
+      sourceFolder: check.resolvedFolder,
+      baselineUrl: check.targetUrl,
+      issueType: tpl.issueType,
+      edits: tpl.edits,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "Verification failed." });
   }
 });
 

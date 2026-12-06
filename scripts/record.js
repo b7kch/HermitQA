@@ -7,8 +7,12 @@ const BACKEND_DIR = path.join(ROOT_DIR, "backend");
 const BACKEND_SCREENSHOTS_DIR = path.join(BACKEND_DIR, "screenshots");
 const DEMO_OUT_DIR = path.join(ROOT_DIR, "frontend", "public", "demo");
 const DEMO_SCREENSHOTS_DIR = path.join(DEMO_OUT_DIR, "screenshots");
+const FIXES_DIR = path.join(DEMO_OUT_DIR, "fixes");
+const FIXES_SCREENSHOTS_DIR = path.join(FIXES_DIR, "screenshots");
+
 const { runVirtualFix } = require("../backend/engines/virtualFix");
-const { verifyPatch, COUPON_FIX_EDIT } = require("../backend/engines/realVerify");
+const { verifyPatch } = require("../backend/engines/realVerify");
+const { FIX_TEMPLATES } = require("../backend/templates/fixTemplates");
 const { buildFlowGraph } = require("../backend/engines/flowGraph");
 
 function waitForServer(url, timeoutMs = 12000) {
@@ -72,40 +76,40 @@ async function runAudit(url, folderPath) {
   return data;
 }
 
-function copyShotToDemo(shotPath) {
+function copyShotTo(shotPath, destDir, webPrefix) {
   if (!shotPath) return null;
   const filename = path.basename(shotPath);
   const src = path.join(BACKEND_SCREENSHOTS_DIR, filename);
-  const dest = path.join(DEMO_SCREENSHOTS_DIR, filename);
+  const dest = path.join(destDir, filename);
   if (!fs.existsSync(src)) {
     throw new Error(`Referenced screenshot missing: ${src}`);
   }
   fs.copyFileSync(src, dest);
-  return `./demo/screenshots/${filename}`;
+  return `${webPrefix}/${filename}`;
 }
 
-function copyAndRewriteScreenshots(auditRun) {
-  const rewrittenIssues = auditRun.issues.map((issue) => {
-    if (!issue.beforeScreenshot) return issue;
-    return {
-      ...issue,
-      beforeScreenshot: copyShotToDemo(issue.beforeScreenshot),
-    };
-  });
+function cleanPngs(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  for (const existing of fs.readdirSync(dir)) {
+    if (existing.endsWith(".png")) {
+      fs.unlinkSync(path.join(dir, existing));
+    }
+  }
+}
 
+function rewriteAuditScreenshots(auditRun) {
   return {
     ...auditRun,
-    issues: rewrittenIssues,
+    issues: auditRun.issues.map((issue) => ({
+      ...issue,
+      beforeScreenshot: copyShotTo(issue.beforeScreenshot, DEMO_SCREENSHOTS_DIR, "./demo/screenshots"),
+    })),
   };
 }
 
 async function main() {
-  fs.mkdirSync(DEMO_SCREENSHOTS_DIR, { recursive: true });
-  for (const existing of fs.readdirSync(DEMO_SCREENSHOTS_DIR)) {
-    if (existing.endsWith(".png")) {
-      fs.unlinkSync(path.join(DEMO_SCREENSHOTS_DIR, existing));
-    }
-  }
+  cleanPngs(DEMO_SCREENSHOTS_DIR);
+  cleanPngs(FIXES_SCREENSHOTS_DIR);
 
   const backendProc = startProcess(path.join(BACKEND_DIR, "server.js"), BACKEND_DIR);
   let targetProc = null;
@@ -120,46 +124,62 @@ async function main() {
 
     console.log("Running audit against demo-app...");
     const rawRun1 = await runAudit("http://localhost:4000", "demo-app");
-    const run1 = copyAndRewriteScreenshots(rawRun1);
+    const run1 = rewriteAuditScreenshots(rawRun1);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-001.json"), JSON.stringify(run1, null, 2), "utf8");
-    const flowGraph1 = buildFlowGraph(path.join(ROOT_DIR, "demo-app"), run1.issues);
-    fs.writeFileSync(
-      path.join(DEMO_OUT_DIR, "flow-graph.json"),
-      JSON.stringify(flowGraph1, null, 2),
-      "utf8"
-    );
 
-    console.log("Recording simulated previews and real verification for run-001...");
-    const simulated = {};
+    const flowGraph1 = buildFlowGraph(path.join(ROOT_DIR, "demo-app"), run1.issues);
+    fs.writeFileSync(path.join(DEMO_OUT_DIR, "flow-graph.json"), JSON.stringify(flowGraph1, null, 2), "utf8");
+
+    // 2. Simulated fix previews (M2)
+    console.log("Recording simulated fix previews...");
+    const fixPreviews = {};
     for (const issueType of ["API_500", "DOM_XSS", "MOBILE_OVERFLOW"]) {
-      const sim = await runVirtualFix("http://127.0.0.1:4000", issueType, run1.runId);
-      simulated[issueType] = {
+      const matched = run1.issues.find((i) => i.issueType === issueType);
+      const sim = await runVirtualFix("http://127.0.0.1:4000", issueType, matched?.id || null, run1.runId);
+      fixPreviews[issueType] = {
         ...sim,
-        beforeScreenshot: copyShotToDemo(sim.beforeScreenshot),
-        afterScreenshot: copyShotToDemo(sim.afterScreenshot),
+        beforeScreenshot: copyShotTo(sim.beforeScreenshot, FIXES_SCREENSHOTS_DIR, "./demo/fixes/screenshots"),
+        afterScreenshot: copyShotTo(sim.afterScreenshot, FIXES_SCREENSHOTS_DIR, "./demo/fixes/screenshots"),
+      };
+    }
+    fs.writeFileSync(path.join(FIXES_DIR, "fix-previews.json"), JSON.stringify(fixPreviews, null, 2), "utf8");
+
+    // 3. Real verification on temp copies + rejected bad patch (M3)
+    console.log("Recording real template verifications...");
+    const demoAppDir = path.join(ROOT_DIR, "demo-app");
+    const passed = {};
+    for (const issueType of ["API_500", "DOM_XSS", "MOBILE_OVERFLOW", "MISSING_SECURITY_HEADERS"]) {
+      const ver = await verifyPatch({
+        sourceFolder: demoAppDir,
+        baselineUrl: "http://127.0.0.1:4000",
+        issueType,
+        edits: FIX_TEMPLATES[issueType].edits,
+        runId: run1.runId,
+      });
+      passed[issueType] = {
+        ...ver,
+        afterScreenshot: copyShotTo(ver.afterScreenshot, DEMO_SCREENSHOTS_DIR, "./demo/screenshots"),
       };
     }
 
-    const couponVerified = await verifyPatch({
-      sourceFolder: path.join(ROOT_DIR, "demo-app"),
+    const badVer = await verifyPatch({
+      sourceFolder: demoAppDir,
       baselineUrl: "http://127.0.0.1:4000",
       issueType: "API_500",
-      edits: COUPON_FIX_EDIT,
-      runId: run1.runId,
+      edits: FIX_TEMPLATES.API_500_BAD.edits,
+      runId: `${run1.runId}_bad`,
     });
-    const fixesPayload = {
+    const verificationPayload = {
       runId: run1.runId,
-      simulated,
-      verified: {
-        API_500: {
-          ...couponVerified,
-          afterScreenshot: copyShotToDemo(couponVerified.afterScreenshot),
-        },
+      passed,
+      rejectedBad: {
+        title: FIX_TEMPLATES.API_500_BAD.title,
+        ...badVer,
       },
     };
     fs.writeFileSync(
-      path.join(DEMO_OUT_DIR, "run-001-fixes.json"),
-      JSON.stringify(fixesPayload, null, 2),
+      path.join(DEMO_OUT_DIR, "verification.json"),
+      JSON.stringify(verificationPayload, null, 2),
       "utf8"
     );
 
@@ -167,7 +187,7 @@ async function main() {
     targetProc = null;
     await new Promise((r) => setTimeout(r, 500));
 
-    // 2. Audit demo-app-fixed
+    // 4. Audit demo-app-fixed
     console.log("Starting demo-app-fixed on port 4000...");
     targetProc = startProcess(
       path.join(ROOT_DIR, "demo-app-fixed", "server.js"),
@@ -177,8 +197,9 @@ async function main() {
 
     console.log("Running audit against demo-app-fixed...");
     const rawRun2 = await runAudit("http://localhost:4000", "demo-app-fixed");
-    const run2 = copyAndRewriteScreenshots(rawRun2);
+    const run2 = rewriteAuditScreenshots(rawRun2);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-002-fixed.json"), JSON.stringify(run2, null, 2), "utf8");
+
     const flowGraph2 = buildFlowGraph(path.join(ROOT_DIR, "demo-app-fixed"), run2.issues);
     fs.writeFileSync(
       path.join(DEMO_OUT_DIR, "flow-graph-fixed.json"),

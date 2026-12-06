@@ -1,0 +1,196 @@
+{
+  "runId": "run_1796566736802",
+  "passed": {
+    "API_500": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "API_500 no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 5 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/server.js\n+++ b/server.js\n- app.post(\"/api/apply-coupon\", (req, res) => {\n-   try {\n-     const rawCode = req.body.code;\n-     if (rawCode.trim() === \"\") {\n-       throw new Error(\"Coupon processing failed: empty coupon code\");\n-     }\n+ app.post(\"/api/apply-coupon\", (req, res) => {\n+   try {\n+     const rawCode = req.body && typeof req.body.code === \"string\" ? req.body.code : \"\";\n+     if (rawCode.trim() === \"\") {\n+       return res.status(400).json({ valid: false, error: \"Coupon code is required.\" });\n+     }",
+      "afterScreenshot": "./demo/screenshots/run_1796566736802_api_500_verified_after.png"
+    },
+    "DOM_XSS": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "DOM_XSS no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 5 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/public/app.js\n+++ b/public/app.js\n- function renderOrderNote(value) {\n-   // INTENTIONAL FLAW #3: Vulnerable to XSS: renders user input directly via innerHTML (OWASP A05)\n-   orderNotePreview.innerHTML = value ? value : \"None\";\n- }\n+ function renderOrderNote(value) {\n+   orderNotePreview.textContent = value ? value : \"None\";\n+ }",
+      "afterScreenshot": "./demo/screenshots/run_1796566736802_dom_xss_verified_after.png"
+    },
+    "MOBILE_OVERFLOW": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "MOBILE_OVERFLOW no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 5 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/public/style.css\n+++ b/public/style.css\n- /* INTENTIONAL FLAW #5: Fixed 460px width causing horizontal overflow on 375px mobile viewports (UI/UX flaw) */\n- .checkout-container {\n-   width: 460px;\n+ .checkout-container {\n+   width: 100%;\n+   max-width: 460px;",
+      "afterScreenshot": "./demo/screenshots/run_1796566736802_mobile_overflow_verified_after.png"
+    },
+    "MISSING_SECURITY_HEADERS": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "MISSING_SECURITY_HEADERS no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 5 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/server.js\n+++ b/server.js\n- // INTENTIONAL FLAW #2: Insecure CORS and missing CSP / X-Frame-Options headers (OWASP A02)\n- app.use((req, res, next) => {\n-   res.setHeader(\"Access-Control-Allow-Origin\", \"*\");\n-   res.setHeader(\"Access-Control-Allow-Methods\", \"GET, POST, OPTIONS\");\n-   res.setHeader(\"Access-Control-Allow-Headers\", \"Content-Type\");\n-   if (req.method === \"OPTIONS\") {\n-     return res.sendStatus(204);\n-   }\n-   next();\n- });\n+ app.use((req, res, next) => {\n+   res.setHeader(\n+     \"Content-Security-Policy\",\n+     \"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'\"\n+   );\n+   res.setHeader(\"X-Frame-Options\", \"DENY\");\n+   res.setHeader(\"X-Content-Type-Options\", \"nosniff\");\n+   next();\n+ });",
+      "afterScreenshot": "./demo/screenshots/run_1796566736802_missing_security_headers_verified_after.png"
+    }
+  },
+  "rejectedBad": {
+    "title": "Deliberately bad patch: always return 400 for /api/apply-coupon",
+    "verified": false,
+    "label": "Verified by re-audit",
+    "gates": [
+      {
+        "name": "patch_valid",
+        "passed": true,
+        "detail": "Exact find/replace matched once per edit."
+      },
+      {
+        "name": "syntax",
+        "passed": true,
+        "detail": "All patched JS files parsed cleanly."
+      },
+      {
+        "name": "app_boots",
+        "passed": true,
+        "detail": "Temp copy booted on port 4001."
+      },
+      {
+        "name": "bug_gone",
+        "passed": true,
+        "detail": "API_500 no longer detected on port 4001."
+      },
+      {
+        "name": "no_regressions",
+        "passed": true,
+        "detail": "Zero new findings introduced by patch."
+      },
+      {
+        "name": "behavior_preserved",
+        "passed": false,
+        "detail": "Broken endpoint(s): POST /api/apply-coupon (SAVE20) (was 200, now 400)"
+      }
+    ],
+    "diff": "--- a/server.js\n+++ b/server.js\n-     const rawCode = req.body.code;\n+     return res.status(400).json({ valid: false, error: \"Always rejected (bad patch)\" });\n+     const rawCode = req.body.code;",
+    "afterScreenshot": "/screenshots/run_1796566736802_bad_api_500_verified_after.png"
+  }
+}

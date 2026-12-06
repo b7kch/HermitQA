@@ -6,26 +6,10 @@ const { spawn } = require("child_process");
 const { chromium } = require("playwright");
 const { runSast } = require("./sast");
 const { runDast } = require("./dast");
+const { FIX_TEMPLATES } = require("../templates/fixTemplates");
 
 const SCREENSHOTS_DIR = path.resolve(__dirname, "..", "screenshots");
-
-const COUPON_FIX_EDIT = [
-  {
-    file: "server.js",
-    find: `app.post("/api/apply-coupon", (req, res) => {
-  try {
-    const rawCode = req.body.code;
-    if (rawCode.trim() === "") {
-      throw new Error("Coupon processing failed: empty coupon code");
-    }`,
-    replace: `app.post("/api/apply-coupon", (req, res) => {
-  try {
-    const rawCode = req.body && typeof req.body.code === "string" ? req.body.code : "";
-    if (rawCode.trim() === "") {
-      return res.status(400).json({ valid: false, error: "Coupon code is required." });
-    }`,
-  },
-];
+const XSS_CANARY = '<img src=x onerror="window.__XSS_HIT=true">';
 
 function copyDirExcludingNodeModules(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
@@ -76,6 +60,7 @@ async function probeBaseline2xx(baseUrl) {
   const checks = [
     { name: "GET /", url: `${baseUrl}/`, method: "GET" },
     { name: "GET /api/health", url: `${baseUrl}/api/health`, method: "GET" },
+    { name: "GET /api/cart", url: `${baseUrl}/api/cart`, method: "GET" },
     {
       name: "POST /api/apply-coupon (SAVE20)",
       url: `${baseUrl}/api/apply-coupon`,
@@ -112,23 +97,15 @@ async function verifyPatch({
   sourceFolder,
   baselineUrl = "http://127.0.0.1:4000",
   issueType = "API_500",
-  edits = COUPON_FIX_EDIT,
+  edits,
   runId = `ver_${Date.now()}`,
 }) {
-  const gates = [
-    { name: "patch_valid", passed: false },
-    { name: "syntax", passed: false },
-    { name: "app_boots", passed: false },
-    { name: "bug_gone", passed: false },
-    { name: "no_regressions", passed: false },
-    { name: "behavior_preserved", passed: false },
-  ];
-
+  const resolvedEdits = edits || FIX_TEMPLATES[issueType]?.edits || [];
+  const gates = [];
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "hermitqa-verify-"));
   let child = null;
 
   try {
-    // Baseline audit & 2xx checks on original running app
     const baseSast = runSast(sourceFolder);
     const baseDast = await runDast(baselineUrl, `${runId}_base`);
     const baselineKeys = new Set(
@@ -136,10 +113,8 @@ async function verifyPatch({
     );
     const baselineProbes = await probeBaseline2xx(baselineUrl);
 
-    // Copy to temp directory
     copyDirExcludingNodeModules(sourceFolder, tempDir);
 
-    // Force temp copy to listen on port 4001
     const tempConfig = path.join(tempDir, "config.js");
     if (fs.existsSync(tempConfig)) {
       const cfg = fs.readFileSync(tempConfig, "utf8");
@@ -149,11 +124,13 @@ async function verifyPatch({
     // Gate 1: patch_valid
     const diffChunks = [];
     const patchedJsFiles = new Set();
-    let patchValid = Array.isArray(edits) && edits.length > 0;
-    for (const edit of edits || []) {
+    let patchDetail = "Exact find/replace matched once per edit.";
+    let patchValid = Array.isArray(resolvedEdits) && resolvedEdits.length > 0;
+    for (const edit of resolvedEdits) {
       const targetFile = path.resolve(tempDir, edit.file);
       if (!targetFile.startsWith(tempDir) || !fs.existsSync(targetFile)) {
         patchValid = false;
+        patchDetail = `Target file missing or outside temp dir: ${edit.file}`;
         break;
       }
       const content = fs.readFileSync(targetFile, "utf8");
@@ -161,29 +138,34 @@ async function verifyPatch({
       const lastIdx = content.lastIndexOf(edit.find);
       if (firstIdx === -1 || firstIdx !== lastIdx) {
         patchValid = false;
+        patchDetail = `Find block did not match uniquely in ${edit.file}.`;
         break;
       }
       const updated = content.replace(edit.find, edit.replace);
       fs.writeFileSync(targetFile, updated, "utf8");
       if (targetFile.endsWith(".js")) patchedJsFiles.add(targetFile);
-      diffChunks.push(`--- a/${edit.file}\n+++ b/${edit.file}\n- ${edit.find.replace(/\n/g, "\n- ")}\n+ ${edit.replace.replace(/\n/g, "\n+ ")}`);
+      diffChunks.push(
+        `--- a/${edit.file}\n+++ b/${edit.file}\n- ${edit.find.replace(/\n/g, "\n- ")}\n+ ${edit.replace.replace(/\n/g, "\n+ ")}`
+      );
     }
-    gates[0].passed = patchValid;
+    gates.push({ name: "patch_valid", passed: patchValid, detail: patchDetail });
     if (!patchValid) {
       return { verified: false, label: "Verified by re-audit", gates, diff: "", afterScreenshot: null };
     }
 
     // Gate 2: syntax
     let syntaxOk = true;
+    let syntaxDetail = "All patched JS files parsed cleanly.";
     for (const jsFile of patchedJsFiles) {
       try {
         new vm.Script(fs.readFileSync(jsFile, "utf8"), { filename: jsFile });
-      } catch {
+      } catch (err) {
         syntaxOk = false;
+        syntaxDetail = `${path.basename(jsFile)}: ${err.message}`;
         break;
       }
     }
-    gates[1].passed = syntaxOk;
+    gates.push({ name: "syntax", passed: syntaxOk, detail: syntaxDetail });
     if (!syntaxOk) {
       return {
         verified: false,
@@ -194,7 +176,7 @@ async function verifyPatch({
       };
     }
 
-    // Gate 3: app_boots on port 4001
+    // Gate 3: app_boots
     const fallbackModules = path.join(sourceFolder, "node_modules");
     child = spawn(process.execPath, [path.join(tempDir, "server.js")], {
       cwd: tempDir,
@@ -204,9 +186,9 @@ async function verifyPatch({
 
     try {
       await waitForServer("http://127.0.0.1:4001/api/health", 8000);
-      gates[2].passed = true;
-    } catch {
-      gates[2].passed = false;
+      gates.push({ name: "app_boots", passed: true, detail: "Temp copy booted on port 4001." });
+    } catch (err) {
+      gates.push({ name: "app_boots", passed: false, detail: err.message });
       return {
         verified: false,
         label: "Verified by re-audit",
@@ -216,23 +198,67 @@ async function verifyPatch({
       };
     }
 
-    // Gate 4 & 5: re-audit temp copy -> bug_gone & no_regressions
+    // Gate 4: bug_gone
     const afterSast = runSast(tempDir);
     const afterDast = await runDast("http://127.0.0.1:4001", `${runId}_after`);
     const afterIssues = [...afterSast.issues, ...afterDast.issues];
-
-    gates[3].passed = !afterIssues.some((i) => i.issueType === issueType);
-
-    const hasRegression = afterIssues.some((i) => {
-      const normalizedTarget = i.target.replace("127.0.0.1:4001", "127.0.0.1:4000");
-      return !baselineKeys.has(`${i.issueType}::${normalizedTarget}`) && !baselineKeys.has(`${i.issueType}::${i.target}`);
+    const bugGone = !afterIssues.some((i) => i.issueType === issueType);
+    gates.push({
+      name: "bug_gone",
+      passed: bugGone,
+      detail: bugGone
+        ? `${issueType} no longer detected on port 4001.`
+        : `${issueType} still present after patch.`,
     });
-    gates[4].passed = !hasRegression;
+    if (!bugGone) {
+      return {
+        verified: false,
+        label: "Verified by re-audit",
+        gates,
+        diff: diffChunks.join("\n\n"),
+        afterScreenshot: null,
+      };
+    }
+
+    // Gate 5: no_regressions
+    const newIssues = afterIssues.filter((i) => {
+      const normalizedTarget = i.target.replace("127.0.0.1:4001", "127.0.0.1:4000");
+      return (
+        !baselineKeys.has(`${i.issueType}::${normalizedTarget}`) &&
+        !baselineKeys.has(`${i.issueType}::${i.target}`)
+      );
+    });
+    const noRegressions = newIssues.length === 0;
+    gates.push({
+      name: "no_regressions",
+      passed: noRegressions,
+      detail: noRegressions
+        ? "Zero new findings introduced by patch."
+        : `New finding introduced: ${newIssues.map((n) => n.issueType).join(", ")}`,
+    });
+    if (!noRegressions) {
+      return {
+        verified: false,
+        label: "Verified by re-audit",
+        gates,
+        diff: diffChunks.join("\n\n"),
+        afterScreenshot: null,
+      };
+    }
 
     // Gate 6: behavior_preserved
     const afterProbes = await probeBaseline2xx("http://127.0.0.1:4001");
-    const behaviorOk = baselineProbes.every((bp, idx) => !bp.ok || afterProbes[idx].ok);
-    gates[5].passed = behaviorOk;
+    const broken = baselineProbes.filter((bp, idx) => bp.ok && !afterProbes[idx].ok);
+    const behaviorOk = broken.length === 0;
+    gates.push({
+      name: "behavior_preserved",
+      passed: behaviorOk,
+      detail: behaviorOk
+        ? `All ${baselineProbes.filter((b) => b.ok).length} baseline 2xx endpoints still return 2xx.`
+        : `Broken endpoint(s): ${broken
+            .map((b, idx) => `${b.name} (was ${b.status}, now ${afterProbes[baselineProbes.indexOf(b)].status})`)
+            .join("; ")}`,
+    });
 
     // Capture verified afterScreenshot
     if (!fs.existsSync(SCREENSHOTS_DIR)) {
@@ -241,21 +267,26 @@ async function verifyPatch({
     const browser = await chromium.launch({ headless: true });
     let afterScreenshot = null;
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+      const vp = issueType === "MOBILE_OVERFLOW" ? { width: 375, height: 812 } : { width: 1280, height: 800 };
+      const page = await browser.newPage({ viewport: vp });
       await page.goto("http://127.0.0.1:4001/", { waitUntil: "networkidle", timeout: 8000 });
-      await page.locator("#coupon-input").fill("");
-      await page.locator("#apply-coupon-btn").click();
-      await page.waitForTimeout(300);
-      const shotName = `${runId}_verified_after.png`;
+      if (issueType === "API_500") {
+        await page.locator("#coupon-input").fill("");
+        await page.locator("#apply-coupon-btn").click();
+        await page.waitForTimeout(300);
+      } else if (issueType === "DOM_XSS") {
+        await page.locator("#order-note").fill(XSS_CANARY);
+        await page.waitForTimeout(250);
+      }
+      const shotName = `${runId}_${issueType.toLowerCase()}_verified_after.png`;
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, shotName), type: "png" });
       afterScreenshot = `/screenshots/${shotName}`;
     } finally {
       await browser.close();
     }
 
-    const verified = gates.every((g) => g.passed);
     return {
-      verified,
+      verified: gates.every((g) => g.passed),
       label: "Verified by re-audit",
       gates,
       diff: diffChunks.join("\n\n"),
@@ -272,6 +303,6 @@ async function verifyPatch({
 }
 
 module.exports = {
-  COUPON_FIX_EDIT,
+  COUPON_FIX_EDIT: FIX_TEMPLATES.API_500.edits,
   verifyPatch,
 };

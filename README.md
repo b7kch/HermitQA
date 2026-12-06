@@ -1,13 +1,15 @@
 # HermitQA
 
-HermitQA runs deterministic QA and security checks on a web app, labels each finding as verified or pattern match, and gives a reproduce command and a fix prompt.
+![HermitQA](frontend/public/brand/hermitqa-logo.png)
+
+HermitQA runs deterministic QA and security checks on a web app, maps findings onto an AST-parsed **Code Flow Graph**, previews fixes in-browser, and verifies patches on a temp copy through deterministic gates before touching your project.
 
 ## What is real and what is recorded
 
-- **Real local engine:** `backend/engines/sast.js` and `backend/engines/dast.js` run locally against `localhost` targets and workspace folders, producing deterministic AuditRun JSON and PNG screenshots. `backend/engines/virtualFix.js` (simulated in-browser preview) and `backend/engines/realVerify.js` (temp-copy patching on port `4001` + re-audit gates) also run locally.
-- **Hosted demo:** A public website cannot safely run Playwright against arbitrary URLs or read folders on a visitor's machine, so the hosted dashboard runs in demo mode and replays a recorded run (`frontend/public/demo/run-001.json`, `run-001-fixes.json`, `run-002-fixed.json`, and `screenshots/`) captured from the real local engine.
+- **Real local engine (`LIVE` mode):** `backend/engines/sast.js`, `backend/engines/dast.js`, `backend/engines/flowGraph.js` (`acorn`), `backend/engines/virtualFix.js`, and `backend/engines/realVerify.js` run locally on `localhost` targets and workspace folders.
+- **Hosted demo (`DEMO` mode):** A public website cannot safely run Playwright against arbitrary URLs or read folders on a visitor's machine, so the hosted dashboard (`VITE_DEMO_MODE=true`) makes zero backend calls and replays recorded outputs (`frontend/public/demo/`) captured from the real local engine.
 
-## Run it locally
+## Run it locally (from a clean clone)
 
 ```bash
 # 1. Install dependencies
@@ -18,24 +20,25 @@ npm --prefix frontend install
 # 2. Install Playwright Chromium (once)
 npx --prefix backend playwright install chromium
 
-# 3. Start the intentionally buggy demo app (port 4000)
+# 3. Terminal 1: start the intentionally buggy demo app (port 4000)
 npm run demo
 
-# 4. In a second terminal, start the audit backend (port 5000)
+# 4. Terminal 2: start the audit backend (port 5000)
 npm run audit
 
-# 5. Or run the flaw verifier / full recording script end-to-end
-node scripts/verify-flaws.js
-npm run record
+# 5. Terminal 3: start the dashboard in LIVE mode (port 5173)
+npm --prefix frontend run dev
 ```
 
-To run the fixed demo app instead (same port `4000`, stop `npm run demo` first):
+Or run the automated verification & recording scripts:
 
 ```bash
-npm run demo:fixed
+node scripts/verify-flaws.js
+npm run record
+node scripts/check-demo.js
 ```
 
-To build the static demo-mode dashboard:
+To build the static hosted demo:
 
 ```bash
 VITE_DEMO_MODE=true npm run build
@@ -51,18 +54,19 @@ VITE_DEMO_MODE=true npm run build
 5. Mobile horizontal overflow at `375x812` (`scrollWidth > innerWidth`, `VERIFIED_RUNTIME`).
 
 **Limitations:**
-- Not a security guarantee (`NO BLOCKERS DETECTED` means no blockers found by these checks, not "secure").
+- `NO BLOCKERS DETECTED` means no blockers were found by these checks, not a security guarantee.
 - Does not test authenticated/login flows or business-logic flaws.
-- Only scans `localhost`/`127.0.0.1` URLs and folders inside the workspace root.
+- The Code Flow Graph is built via static AST parsing (`acorn`); dynamic calls that cannot be resolved by name are marked unresolved (dashed).
+- Target guard restricts all scans to `localhost` / `127.0.0.1` and folders inside the workspace root.
 
 ## Similar tools
 
-- **ghost-qa:** Autonomous headless-browser QA for AI-generated web apps; HermitQA focuses on deterministic checks, evidence labels, and verified re-audit gates.
-- **BugMonkey:** Pre-launch Playwright QA scanner for student/hackathon teams; HermitQA adds local-first OWASP checks and temp-copy fix verification.
-- **QA Panda:** Open-source QA agent that logs and fixes bugs; HermitQA keeps checks deterministic and requires re-audit gates before applying changes.
+- **ghost-qa:** Autonomous headless-browser QA for AI-generated web apps; HermitQA adds deterministic evidence tags, an AST Code Flow Graph, and gated temp-copy fix verification.
+- **BugMonkey:** Pre-launch Playwright QA scanner for student/hackathon teams; HermitQA adds local-first OWASP checks and re-audit verification gates.
+- **QA Panda:** Open-source QA agent that logs and fixes bugs; HermitQA keeps checks deterministic and requires temp-copy re-audit gates before applying changes.
 
 ## Roadmap
 
-- Live SSE Audit Graph (`@xyflow/react`) and run-over-run trend history
-- One-click verified patch application with `.hermitqa-backup/` revert
-- Optional untrusted LLM fix proposer gated by deterministic re-audits
+- One-click local patch apply with `.hermitqa-backup/` revert and run-over-run trend history
+- `QA_REPORT.md` and `.cursorrules` export from detected findings
+- Optional untrusted LLM fix proposer gated by deterministic re-audits, plus an MCP server wrapper

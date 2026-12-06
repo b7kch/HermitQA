@@ -2,17 +2,12 @@ export default function DemoBanner() {
   return (
     <div
       role="status"
-      className="w-full rounded-lg px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2.5"
-      style={{
-        backgroundColor: "var(--bg-card)",
-        border: "1px solid rgba(245, 158, 11, 0.35)",
-        boxShadow: "inset 0 0 0 1px rgba(139, 92, 246, 0.14)",
-        color: "var(--text-secondary)",
-      }}
+      className="card w-full px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2.5"
+      style={{ color: "var(--text-2)" }}
     >
       <span
         className="inline-block h-2 w-2 shrink-0 rounded-full"
-        style={{ backgroundColor: "var(--status-high)" }}
+        style={{ backgroundColor: "var(--med)" }}
         aria-hidden="true"
       />
       <span>

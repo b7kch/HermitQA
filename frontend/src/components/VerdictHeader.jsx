@@ -1,18 +1,18 @@
 const GATE_STYLES = {
   "DO NOT SHIP": {
-    color: "var(--status-critical)",
-    bg: "var(--status-critical-bg)",
-    border: "rgba(239, 68, 68, 0.35)",
+    color: "var(--crit)",
+    bg: "var(--crit-bg)",
+    border: "rgba(255, 77, 109, 0.4)",
   },
   "REVIEW NEEDED": {
-    color: "var(--status-high)",
-    bg: "var(--status-high-bg)",
-    border: "rgba(245, 158, 11, 0.35)",
+    color: "var(--med)",
+    bg: "var(--med-bg)",
+    border: "rgba(245, 197, 66, 0.4)",
   },
   "NO BLOCKERS DETECTED": {
-    color: "var(--status-verified)",
-    bg: "var(--status-verified-bg)",
-    border: "rgba(16, 185, 129, 0.35)",
+    color: "var(--ok)",
+    bg: "var(--ok-bg)",
+    border: "rgba(52, 211, 153, 0.4)",
   },
 };
 
@@ -24,14 +24,7 @@ export default function VerdictHeader({ auditRun, activeMode }) {
   const formattedTime = timestamp ? new Date(timestamp).toLocaleString() : "";
 
   return (
-    <section
-      aria-label="Audit verdict"
-      className="rounded-xl p-4 sm:p-6"
-      style={{
-        backgroundColor: "var(--bg-card)",
-        border: "1px solid var(--border-subtle)",
-      }}
-    >
+    <section aria-label="Audit verdict" className="card p-4 sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2.5">
@@ -45,12 +38,12 @@ export default function VerdictHeader({ auditRun, activeMode }) {
             >
               {releaseGate}
             </span>
-            <span className="text-xs font-mono break-all" style={{ color: "var(--text-muted)" }}>
+            <span className="text-xs font-mono break-all" style={{ color: "var(--text-3)" }}>
               {targetUrl}
             </span>
           </div>
 
-          <p className="text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-secondary)" }}>
+          <p className="text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>
             Coverage: {coverage?.appBooted ? "App booted" : "Static only"} ·{" "}
             {coverage?.filesScanned ?? 0} files scanned · {coverage?.checksRun ?? 0} checks run ·{" "}
             {coverage?.endpointsProbed ?? 0} endpoints probed
@@ -60,7 +53,7 @@ export default function VerdictHeader({ auditRun, activeMode }) {
           </p>
 
           {activeMode === "fixed" && (
-            <p className="text-xs font-medium" style={{ color: "var(--accent-purple-glow)" }}>
+            <p className="text-xs font-medium" style={{ color: "var(--ok)" }}>
               This is the same audit run against demo-app-fixed.
             </p>
           )}
@@ -70,20 +63,20 @@ export default function VerdictHeader({ auditRun, activeMode }) {
           <CountCard
             label="Critical"
             count={summary?.critical ?? 0}
-            color="var(--status-critical)"
-            bg="var(--status-critical-bg)"
+            color="var(--crit)"
+            bg="var(--crit-bg)"
           />
           <CountCard
             label="High"
             count={summary?.high ?? 0}
-            color="var(--status-high)"
-            bg="var(--status-high-bg)"
+            color="var(--high)"
+            bg="var(--high-bg)"
           />
           <CountCard
             label="Medium"
             count={summary?.medium ?? 0}
-            color="var(--status-medium)"
-            bg="var(--status-medium-bg)"
+            color="var(--med)"
+            bg="var(--med-bg)"
           />
         </div>
       </div>
@@ -92,8 +85,8 @@ export default function VerdictHeader({ auditRun, activeMode }) {
         <div
           className="mt-4 pt-3 flex flex-wrap items-center justify-between gap-2 text-xs"
           style={{
-            borderTop: "1px solid var(--border-subtle)",
-            color: "var(--text-muted)",
+            borderTop: "1px solid rgba(208, 120, 248, 0.16)",
+            color: "var(--text-3)",
           }}
         >
           <span>Run ID: {auditRun.runId}</span>
@@ -109,20 +102,20 @@ function CountCard({ label, count, color, bg }) {
     <div
       className="rounded-lg px-3 py-2 text-center"
       style={{
-        backgroundColor: "var(--bg-canvas)",
-        border: "1px solid var(--border-subtle)",
+        backgroundColor: "var(--bg-0)",
+        border: "1px solid rgba(208, 120, 248, 0.18)",
       }}
     >
       <div
         className="text-lg sm:text-xl font-bold tabular-nums"
-        style={{ color: count > 0 ? color : "var(--text-secondary)" }}
+        style={{ color: count > 0 ? color : "var(--text-2)" }}
       >
         {count}
       </div>
       <div
         className="mt-0.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
         style={{
-          color: count > 0 ? color : "var(--text-muted)",
+          color: count > 0 ? color : "var(--text-3)",
           backgroundColor: count > 0 ? bg : "transparent",
         }}
       >

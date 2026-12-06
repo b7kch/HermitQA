@@ -1,0 +1,38 @@
+{
+  "API_500": {
+    "issueId": "iss_003",
+    "issueType": "API_500",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "HTTP 500 on empty coupon submission",
+    "checkAfter": "HTTP 400 JSON validation response (simulated)",
+    "beforeScreenshot": "./demo/fixes/screenshots/run_1796566736802_api500_sim_before.png",
+    "afterScreenshot": "./demo/fixes/screenshots/run_1796566736802_api500_sim_after.png",
+    "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
+  },
+  "DOM_XSS": {
+    "issueId": "iss_004",
+    "issueType": "DOM_XSS",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "window.__XSS_HIT === true",
+    "checkAfter": "window.__XSS_HIT === false (textContent patched in-browser)",
+    "beforeScreenshot": "./demo/fixes/screenshots/run_1796566736802_xss_sim_before.png",
+    "afterScreenshot": "./demo/fixes/screenshots/run_1796566736802_xss_sim_after.png",
+    "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
+  },
+  "MOBILE_OVERFLOW": {
+    "issueId": "iss_005",
+    "issueType": "MOBILE_OVERFLOW",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "476px vs 375px (overflow)",
+    "checkAfter": "375px vs 375px (fits viewport)",
+    "beforeScreenshot": "./demo/fixes/screenshots/run_1796566736802_mobile_sim_before.png",
+    "afterScreenshot": "./demo/fixes/screenshots/run_1796566736802_mobile_sim_after.png",
+    "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
+  }
+}
