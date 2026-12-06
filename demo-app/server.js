@@ -6,7 +6,7 @@ const app = express();
 
 app.use(express.json());
 
-// Intentionally insecure CORS and missing CSP / X-Frame-Options headers (OWASP A02)
+// INTENTIONAL FLAW #2: Insecure CORS and missing CSP / X-Frame-Options headers (OWASP A02)
 app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -28,7 +28,7 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Intentionally crashes with HTTP 500 + stack trace when submitted empty (OWASP A10)
+// INTENTIONAL FLAW #4: Crashes with HTTP 500 + stack trace when submitted empty (OWASP A10)
 app.post("/api/apply-coupon", (req, res) => {
   try {
     const rawCode = req.body.code;

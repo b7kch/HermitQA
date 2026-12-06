@@ -10,7 +10,7 @@ body {
   color: #1f2937;
 }
 
-/* Intentionally fixed 460px width causing horizontal overflow on 375px mobile viewports (UI/UX flaw) */
+/* INTENTIONAL FLAW #5: Fixed 460px width causing horizontal overflow on 375px mobile viewports (UI/UX flaw) */
 .checkout-container {
   width: 460px;
   margin: 0 auto;

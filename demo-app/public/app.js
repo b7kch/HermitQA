@@ -14,7 +14,7 @@ const checkoutForm = document.getElementById("checkout-form");
 const checkoutStatus = document.getElementById("checkout-status");
 
 function renderOrderNote(value) {
-  // Intentionally vulnerable to XSS: renders user input directly via innerHTML (OWASP A05)
+  // INTENTIONAL FLAW #3: Vulnerable to XSS: renders user input directly via innerHTML (OWASP A05)
   orderNotePreview.innerHTML = value ? value : "None";
 }
 

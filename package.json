@@ -4,7 +4,12 @@
   "private": true,
   "description": "HermitQA root package for Vercel serverless deployment",
   "scripts": {
-    "start": "node backend/server.js"
+    "start": "node backend/server.js",
+    "demo": "node demo-app/server.js",
+    "demo:fixed": "node demo-app-fixed/server.js",
+    "audit": "node backend/server.js",
+    "record": "node scripts/record.js",
+    "build": "npm --prefix frontend run build"
   },
   "dependencies": {
     "@sparticuz/chromium": "^131.0.1",
