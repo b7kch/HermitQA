@@ -1,13 +1,21 @@
+const fs = require("fs");
+const path = require("path");
 const { chromium } = require("playwright");
 
 const XSS_CANARY = '<img src=x onerror="window.__XSS_HIT=true">';
+const SCREENSHOTS_DIR = path.resolve(__dirname, "..", "screenshots");
 
-async function captureBase64Png(page) {
-  const buffer = await page.screenshot({ type: "png" });
-  return `data:image/png;base64,${buffer.toString("base64")}`;
+async function captureScreenshot(page, runId, tag) {
+  if (!fs.existsSync(SCREENSHOTS_DIR)) {
+    fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
+  }
+  const filename = `${runId}_${tag}_before.png`;
+  const filePath = path.join(SCREENSHOTS_DIR, filename);
+  await page.screenshot({ path: filePath, type: "png" });
+  return `/screenshots/${filename}`;
 }
 
-async function runDast(targetUrl) {
+async function runDast(targetUrl, runId = `run_${Date.now()}`) {
   let browser;
   const issues = [];
   let checksRun = 0;
@@ -58,9 +66,10 @@ async function runDast(targetUrl) {
     }
 
     if (headerProblems.length > 0) {
-      const beforeScreenshot = await captureBase64Png(page);
+      const beforeScreenshot = await captureScreenshot(page, runId, "dast-headers");
       issues.push({
         nodeId: "dast-headers",
+        graphNodeId: null,
         engine: "DAST",
         issueType: "MISSING_SECURITY_HEADERS",
         severity: "HIGH",
@@ -69,6 +78,7 @@ async function runDast(targetUrl) {
         target: targetUrl,
         evidence: `Detected ${headerProblems.join(", ")} on ${targetUrl}.`,
         evidenceType: "VERIFIED_RUNTIME",
+        origin: "RULE",
         reproduce: `curl -I ${targetUrl}`,
         beforeScreenshot,
         patchable: true,
@@ -131,9 +141,10 @@ async function runDast(targetUrl) {
         endpointPath = firstErr.url;
       }
       const hasStack = /"stack"|at\s+\w+|\bError\b/i.test(firstErr.bodyText);
-      const beforeScreenshot = await captureBase64Png(page);
+      const beforeScreenshot = await captureScreenshot(page, runId, "dast-api");
       issues.push({
         nodeId: "dast-api",
+        graphNodeId: null,
         engine: "DAST",
         issueType: "API_500",
         severity: "CRITICAL",
@@ -144,6 +155,7 @@ async function runDast(targetUrl) {
           ? `Empty form submission returned HTTP ${firstErr.status} and leaked a stack trace.`
           : `Empty form submission returned HTTP ${firstErr.status}.`,
         evidenceType: "VERIFIED_RUNTIME",
+        origin: "RULE",
         reproduce: `curl -X POST ${targetUrl}${endpointPath} -H 'Content-Type: application/json' -d '{}'`,
         beforeScreenshot,
         patchable: true,
@@ -179,9 +191,10 @@ async function runDast(targetUrl) {
     }
 
     if (xssTriggeredTarget) {
-      const beforeScreenshot = await captureBase64Png(page);
+      const beforeScreenshot = await captureScreenshot(page, runId, "dast-xss");
       issues.push({
         nodeId: "dast-xss",
+        graphNodeId: null,
         engine: "DAST",
         issueType: "DOM_XSS",
         severity: "CRITICAL",
@@ -190,6 +203,7 @@ async function runDast(targetUrl) {
         target: xssTriggeredTarget,
         evidence: `Injected canary payload ${XSS_CANARY} into ${xssTriggeredTarget} and verified window.__XSS_HIT === true.`,
         evidenceType: "VERIFIED_RUNTIME",
+        origin: "RULE",
         reproduce: `Open ${targetUrl}, enter '${XSS_CANARY}' in ${xssTriggeredTarget}, and check window.__XSS_HIT === true in DevTools.`,
         beforeScreenshot,
         patchable: true,
@@ -210,9 +224,10 @@ async function runDast(targetUrl) {
     }));
 
     if (dims.scrollWidth > dims.innerWidth) {
-      const beforeScreenshot = await captureBase64Png(page);
+      const beforeScreenshot = await captureScreenshot(page, runId, "dast-mobile");
       issues.push({
         nodeId: "dast-mobile",
+        graphNodeId: null,
         engine: "DAST",
         issueType: "MOBILE_OVERFLOW",
         severity: "HIGH",
@@ -221,6 +236,7 @@ async function runDast(targetUrl) {
         target: "375x812 viewport",
         evidence: `document.documentElement.scrollWidth (${dims.scrollWidth}px) > window.innerWidth (${dims.innerWidth}px).`,
         evidenceType: "VERIFIED_RUNTIME",
+        origin: "RULE",
         reproduce: `Open ${targetUrl} at 375x812 in Chrome DevTools and run: document.documentElement.scrollWidth > window.innerWidth`,
         beforeScreenshot,
         patchable: true,
