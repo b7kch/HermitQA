@@ -1,5 +1,13 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm --prefix frontend install && VITE_DEMO_MODE=true npm run build",
-  "outputDirectory": "frontend/dist"
+  "framework": null,
+  "installCommand": "npm --prefix frontend install",
+  "buildCommand": "cd frontend && VITE_DEMO_MODE=true npm run build",
+  "outputDirectory": "frontend/dist",
+  "rewrites": [
+    {
+      "source": "/((?!assets/|demo/).*)",
+      "destination": "/index.html"
+    }
+  ]
 }
