@@ -7,6 +7,8 @@ const BACKEND_DIR = path.join(ROOT_DIR, "backend");
 const BACKEND_SCREENSHOTS_DIR = path.join(BACKEND_DIR, "screenshots");
 const DEMO_OUT_DIR = path.join(ROOT_DIR, "frontend", "public", "demo");
 const DEMO_SCREENSHOTS_DIR = path.join(DEMO_OUT_DIR, "screenshots");
+const { runVirtualFix } = require("../backend/engines/virtualFix");
+const { verifyPatch, COUPON_FIX_EDIT } = require("../backend/engines/realVerify");
 
 function waitForServer(url, timeoutMs = 12000) {
   const start = Date.now();
@@ -69,19 +71,24 @@ async function runAudit(url, folderPath) {
   return data;
 }
 
+function copyShotToDemo(shotPath) {
+  if (!shotPath) return null;
+  const filename = path.basename(shotPath);
+  const src = path.join(BACKEND_SCREENSHOTS_DIR, filename);
+  const dest = path.join(DEMO_SCREENSHOTS_DIR, filename);
+  if (!fs.existsSync(src)) {
+    throw new Error(`Referenced screenshot missing: ${src}`);
+  }
+  fs.copyFileSync(src, dest);
+  return `./demo/screenshots/${filename}`;
+}
+
 function copyAndRewriteScreenshots(auditRun) {
   const rewrittenIssues = auditRun.issues.map((issue) => {
     if (!issue.beforeScreenshot) return issue;
-    const filename = path.basename(issue.beforeScreenshot);
-    const src = path.join(BACKEND_SCREENSHOTS_DIR, filename);
-    const dest = path.join(DEMO_SCREENSHOTS_DIR, filename);
-    if (!fs.existsSync(src)) {
-      throw new Error(`Referenced screenshot missing: ${src}`);
-    }
-    fs.copyFileSync(src, dest);
     return {
       ...issue,
-      beforeScreenshot: `./demo/screenshots/${filename}`,
+      beforeScreenshot: copyShotToDemo(issue.beforeScreenshot),
     };
   });
 
@@ -114,6 +121,40 @@ async function main() {
     const rawRun1 = await runAudit("http://localhost:4000", "demo-app");
     const run1 = copyAndRewriteScreenshots(rawRun1);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-001.json"), JSON.stringify(run1, null, 2), "utf8");
+
+    console.log("Recording simulated previews and real verification for run-001...");
+    const simulated = {};
+    for (const issueType of ["API_500", "DOM_XSS", "MOBILE_OVERFLOW"]) {
+      const sim = await runVirtualFix("http://127.0.0.1:4000", issueType, run1.runId);
+      simulated[issueType] = {
+        ...sim,
+        beforeScreenshot: copyShotToDemo(sim.beforeScreenshot),
+        afterScreenshot: copyShotToDemo(sim.afterScreenshot),
+      };
+    }
+
+    const couponVerified = await verifyPatch({
+      sourceFolder: path.join(ROOT_DIR, "demo-app"),
+      baselineUrl: "http://127.0.0.1:4000",
+      issueType: "API_500",
+      edits: COUPON_FIX_EDIT,
+      runId: run1.runId,
+    });
+    const fixesPayload = {
+      runId: run1.runId,
+      simulated,
+      verified: {
+        API_500: {
+          ...couponVerified,
+          afterScreenshot: copyShotToDemo(couponVerified.afterScreenshot),
+        },
+      },
+    };
+    fs.writeFileSync(
+      path.join(DEMO_OUT_DIR, "run-001-fixes.json"),
+      JSON.stringify(fixesPayload, null, 2),
+      "utf8"
+    );
 
     await stopProcess(targetProc);
     targetProc = null;

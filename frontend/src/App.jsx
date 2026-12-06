@@ -6,6 +6,7 @@ import FindingDrawer from "./components/FindingDrawer";
 
 export default function App() {
   const [auditRun, setAuditRun] = useState(null);
+  const [fixesData, setFixesData] = useState(null);
   const [activeMode, setActiveMode] = useState("buggy");
   const [selectedIssue, setSelectedIssue] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -32,6 +33,10 @@ export default function App() {
 
   useEffect(() => {
     loadRecordedRun("./demo/run-001.json", "buggy");
+    fetch("./demo/run-001-fixes.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => setFixesData(data))
+      .catch(() => setFixesData(null));
   }, []);
 
   return (
@@ -112,7 +117,11 @@ export default function App() {
         />
       </div>
 
-      <FindingDrawer issue={selectedIssue} onClose={() => setSelectedIssue(null)} />
+      <FindingDrawer
+        issue={selectedIssue}
+        fixesData={activeMode === "buggy" ? fixesData : null}
+        onClose={() => setSelectedIssue(null)}
+      />
     </div>
   );
 }

@@ -15,7 +15,7 @@ const IMPACT_BY_TYPE = {
     "Mobile visitors on 375px screens must scroll horizontally, breaking layout usability.",
 };
 
-export default function FindingDrawer({ issue, onClose }) {
+export default function FindingDrawer({ issue, fixesData, onClose }) {
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedRepro, setCopiedRepro] = useState(false);
 
@@ -48,6 +48,9 @@ export default function FindingDrawer({ issue, onClose }) {
   const impactText =
     IMPACT_BY_TYPE[issue.issueType] ||
     "Shipping this issue exposes the application to avoidable security or reliability risk.";
+
+  const simPreview = fixesData?.simulated?.[issue.issueType] || null;
+  const realVerified = fixesData?.verified?.[issue.issueType] || null;
 
   return (
     <div
@@ -164,6 +167,116 @@ export default function FindingDrawer({ issue, onClose }) {
                 className="w-full h-auto rounded object-contain"
               />
             </div>
+          </div>
+        )}
+
+        {/* Fix preview & verification (recorded) */}
+        {(simPreview || realVerified) && (
+          <div className="flex flex-col gap-3">
+            <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+              Fix preview
+            </span>
+
+            {simPreview && simPreview.ok && (
+              <div
+                className="rounded-lg p-3.5 flex flex-col gap-2.5"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid rgba(168, 85, 247, 0.35)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      color: "var(--status-simulated)",
+                      backgroundColor: "var(--status-simulated-bg)",
+                    }}
+                  >
+                    Simulated preview
+                  </span>
+                  <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    In-browser only
+                  </span>
+                </div>
+                <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+                  {simPreview.note}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="text-[10px] uppercase mb-1" style={{ color: "var(--text-muted)" }}>
+                      Before
+                    </div>
+                    <img
+                      src={simPreview.beforeScreenshot}
+                      alt="Simulated preview before"
+                      className="w-full rounded border"
+                      style={{ borderColor: "var(--border-subtle)" }}
+                    />
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase mb-1" style={{ color: "var(--text-muted)" }}>
+                      After (simulated)
+                    </div>
+                    <img
+                      src={simPreview.afterScreenshot}
+                      alt="Simulated preview after"
+                      className="w-full rounded border"
+                      style={{ borderColor: "var(--border-purple)" }}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {realVerified && (
+              <div
+                className="rounded-lg p-3.5 flex flex-col gap-2.5"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  border: "1px solid rgba(16, 185, 129, 0.35)",
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold"
+                    style={{
+                      color: "var(--status-verified)",
+                      backgroundColor: "var(--status-verified-bg)",
+                    }}
+                  >
+                    Verified by re-audit
+                  </span>
+                  <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+                    Temp copy on :4001
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {realVerified.gates?.map((g) => (
+                    <div
+                      key={g.name}
+                      className="flex items-center justify-between rounded px-2 py-1 text-[11px] font-mono"
+                      style={{
+                        backgroundColor: "var(--bg-canvas)",
+                        border: "1px solid var(--border-subtle)",
+                        color: g.passed ? "var(--status-verified)" : "var(--status-critical)",
+                      }}
+                    >
+                      <span>{g.name}</span>
+                      <span>{g.passed ? "PASS" : "FAIL"}</span>
+                    </div>
+                  ))}
+                </div>
+                {realVerified.afterScreenshot && (
+                  <img
+                    src={realVerified.afterScreenshot}
+                    alt="Verified re-audit after"
+                    className="w-full rounded border"
+                    style={{ borderColor: "var(--border-subtle)" }}
+                  />
+                )}
+              </div>
+            )}
           </div>
         )}
 
