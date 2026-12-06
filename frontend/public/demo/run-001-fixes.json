@@ -1,13 +1,13 @@
 {
-  "runId": "run_1796547626209",
+  "runId": "run_1796566127268",
   "simulated": {
     "API_500": {
       "mode": "simulated",
       "label": "Simulated preview",
       "issueType": "API_500",
       "ok": true,
-      "beforeScreenshot": "./demo/screenshots/run_1796547626209_api500_sim_before.png",
-      "afterScreenshot": "./demo/screenshots/run_1796547626209_api500_sim_after.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796566127268_api500_sim_before.png",
+      "afterScreenshot": "./demo/screenshots/run_1796566127268_api500_sim_after.png",
       "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
     },
     "DOM_XSS": {
@@ -15,8 +15,8 @@
       "label": "Simulated preview",
       "issueType": "DOM_XSS",
       "ok": true,
-      "beforeScreenshot": "./demo/screenshots/run_1796547626209_xss_sim_before.png",
-      "afterScreenshot": "./demo/screenshots/run_1796547626209_xss_sim_after.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796566127268_xss_sim_before.png",
+      "afterScreenshot": "./demo/screenshots/run_1796566127268_xss_sim_after.png",
       "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
     },
     "MOBILE_OVERFLOW": {
@@ -24,8 +24,8 @@
       "label": "Simulated preview",
       "issueType": "MOBILE_OVERFLOW",
       "ok": true,
-      "beforeScreenshot": "./demo/screenshots/run_1796547626209_mobile_sim_before.png",
-      "afterScreenshot": "./demo/screenshots/run_1796547626209_mobile_sim_after.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796566127268_mobile_sim_before.png",
+      "afterScreenshot": "./demo/screenshots/run_1796566127268_mobile_sim_after.png",
       "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
     }
   },
@@ -60,7 +60,7 @@
         }
       ],
       "diff": "--- a/server.js\n+++ b/server.js\n- app.post(\"/api/apply-coupon\", (req, res) => {\n-   try {\n-     const rawCode = req.body.code;\n-     if (rawCode.trim() === \"\") {\n-       throw new Error(\"Coupon processing failed: empty coupon code\");\n-     }\n+ app.post(\"/api/apply-coupon\", (req, res) => {\n+   try {\n+     const rawCode = req.body && typeof req.body.code === \"string\" ? req.body.code : \"\";\n+     if (rawCode.trim() === \"\") {\n+       return res.status(400).json({ valid: false, error: \"Coupon code is required.\" });\n+     }",
-      "afterScreenshot": "./demo/screenshots/run_1796547626209_verified_after.png"
+      "afterScreenshot": "./demo/screenshots/run_1796566127268_verified_after.png"
     }
   }
 }

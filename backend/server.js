@@ -1,9 +1,10 @@
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
-const { validateTarget } = require("./utils/guard");
+const { validateTarget, validateFolder } = require("./utils/guard");
 const { runSast } = require("./engines/sast");
 const { runDast } = require("./engines/dast");
+const { buildFlowGraph } = require("./engines/flowGraph");
 
 const PORT = 5000;
 const DATA_DIR = path.join(__dirname, "data");
@@ -103,6 +104,21 @@ app.get("/api/history", (req, res) => {
   res.json(readHistory());
 });
 
+app.get("/api/flow-graph", (req, res) => {
+  const folderPath = req.query.folderPath;
+  const check = validateFolder(folderPath);
+  if (!check.ok) {
+    return res.status(400).json({ error: check.error });
+  }
+  try {
+    const sastResult = runSast(check.resolvedFolder);
+    const graph = buildFlowGraph(check.resolvedFolder, sastResult.issues);
+    return res.json(graph);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "Flow graph build failed." });
+  }
+});
+
 app.post("/api/audit", async (req, res) => {
   const body = req.body || {};
   const targetUrl = body.targetUrl || body.url;
@@ -122,8 +138,14 @@ app.post("/api/audit", async (req, res) => {
       ...issue,
     }));
 
+    const flowGraph = buildFlowGraph(validation.resolvedFolder, combinedIssues);
+    const mappedIssues = combinedIssues.map((iss) => {
+      const matchedNode = flowGraph.nodes.find((n) => n.issueIds.includes(iss.id));
+      return matchedNode ? { ...iss, graphNodeId: matchedNode.id } : iss;
+    });
+
     const totalChecksRun = sastResult.checksRun + dastResult.checksRun;
-    const { releaseGate, summary } = computeSummaryAndGate(combinedIssues, totalChecksRun);
+    const { releaseGate, summary } = computeSummaryAndGate(mappedIssues, totalChecksRun);
 
     const auditRun = {
       runId,
@@ -140,7 +162,7 @@ app.post("/api/audit", async (req, res) => {
         notChecked: ["login/session flows", "business-logic flaws"],
       },
       summary,
-      issues: combinedIssues,
+      issues: mappedIssues,
     };
 
     appendHistory(auditRun);

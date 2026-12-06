@@ -4,14 +4,18 @@ import AuditBar from "./components/AuditBar";
 import VerdictHeader from "./components/VerdictHeader";
 import FindingsTable from "./components/FindingsTable";
 import FindingDrawer from "./components/FindingDrawer";
+import CodeFlowGraph from "./components/CodeFlowGraph";
 
 const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 const API_BASE = IS_DEMO_MODE ? "" : "http://localhost:5000";
 
 export default function App() {
   const [auditRun, setAuditRun] = useState(null);
+  const [flowGraph, setFlowGraph] = useState(null);
   const [fixesData, setFixesData] = useState(null);
   const [activeMode, setActiveMode] = useState("buggy");
+  const [activeTab, setActiveTab] = useState("findings");
+  const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedIssue, setSelectedIssue] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -21,14 +25,24 @@ export default function App() {
     setLoading(true);
     setError("");
     setSelectedIssue(null);
+    setSelectedNodeId(null);
     try {
-      const res = await fetch(filePath, { cache: "no-store" });
+      const graphPath = mode === "fixed" ? "./demo/flow-graph-fixed.json" : "./demo/flow-graph.json";
+      const [res, graphRes] = await Promise.all([
+        fetch(filePath, { cache: "no-store" }),
+        fetch(graphPath, { cache: "no-store" }).catch(() => null),
+      ]);
       if (!res.ok) {
         throw new Error(`Failed to load ${filePath} (HTTP ${res.status})`);
       }
       const data = await res.json();
       setAuditRun(data);
       setActiveMode(mode);
+      if (graphRes && graphRes.ok) {
+        setFlowGraph(await graphRes.json());
+      } else {
+        setFlowGraph(null);
+      }
     } catch (err) {
       setError(err.message || "Could not load recorded run.");
     } finally {
@@ -65,6 +79,29 @@ export default function App() {
       };
       setAuditRun(normalized);
       setActiveMode("live");
+      setSelectedNodeId(null);
+
+      try {
+        const gRes = await fetch(
+          `${API_BASE}/api/flow-graph?folderPath=${encodeURIComponent(folderPath)}`
+        );
+        if (gRes.ok) {
+          const gData = await gRes.json();
+          const nodesWithIssues = (gData.nodes || []).map((n) => {
+            const matched = (normalized.issues || []).filter((iss) => iss.graphNodeId === n.id);
+            if (matched.length === 0) return { ...n, status: "ok", issueIds: [] };
+            const hasCrash = matched.some((m) => m.issueType === "API_500" || m.severity === "CRITICAL");
+            return {
+              ...n,
+              status: hasCrash ? "crash" : "finding",
+              issueIds: matched.map((m) => m.id),
+            };
+          });
+          setFlowGraph({ ...gData, nodes: nodesWithIssues });
+        }
+      } catch {
+        setFlowGraph(null);
+      }
       if (normalized.coverage && normalized.coverage.appBooted === false) {
         setWarning(
           `Target app was not reachable at ${url}. Showing static (SAST) findings only.`
@@ -200,11 +237,61 @@ export default function App() {
 
         <VerdictHeader auditRun={auditRun} activeMode={activeMode} />
 
-        <FindingsTable
-          issues={auditRun?.issues || []}
-          selectedId={selectedIssue?.id}
-          onSelect={setSelectedIssue}
-        />
+        <div
+          role="tablist"
+          aria-label="Audit views"
+          className="flex items-center gap-2 border-b pb-2"
+          style={{ borderColor: "var(--border-subtle)" }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "findings"}
+            onClick={() => setActiveTab("findings")}
+            className="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors"
+            style={{
+              backgroundColor: activeTab === "findings" ? "var(--bg-elevated)" : "transparent",
+              border: activeTab === "findings" ? "1px solid var(--border-purple)" : "1px solid transparent",
+              color: activeTab === "findings" ? "var(--text-primary)" : "var(--text-secondary)",
+            }}
+          >
+            Findings ({auditRun?.issues?.length ?? 0})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "graph"}
+            onClick={() => setActiveTab("graph")}
+            className="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors"
+            style={{
+              backgroundColor: activeTab === "graph" ? "var(--bg-elevated)" : "transparent",
+              border: activeTab === "graph" ? "1px solid var(--border-purple)" : "1px solid transparent",
+              color: activeTab === "graph" ? "var(--text-primary)" : "var(--text-secondary)",
+            }}
+          >
+            Code Flow Graph
+          </button>
+        </div>
+
+        {activeTab === "findings" ? (
+          <FindingsTable
+            issues={auditRun?.issues || []}
+            selectedId={selectedIssue?.id}
+            onSelect={setSelectedIssue}
+            onViewInGraph={(nodeId) => {
+              setSelectedNodeId(nodeId);
+              setActiveTab("graph");
+            }}
+          />
+        ) : (
+          <CodeFlowGraph
+            graphData={flowGraph}
+            issues={auditRun?.issues || []}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={setSelectedNodeId}
+            onOpenIssue={setSelectedIssue}
+          />
+        )}
       </div>
 
       <FindingDrawer

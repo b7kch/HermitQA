@@ -32,7 +32,7 @@ function EvidenceBadge({ evidenceType }) {
   );
 }
 
-export default function FindingsTable({ issues, selectedId, onSelect }) {
+export default function FindingsTable({ issues, selectedId, onSelect, onViewInGraph }) {
   const [showMedium, setShowMedium] = useState(false);
 
   const sorted = [...(issues || [])].sort(
@@ -116,12 +116,33 @@ export default function FindingsTable({ issues, selectedId, onSelect }) {
 
                 <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
                   <span
-                    className="text-xs font-mono truncate max-w-[180px]"
+                    className="text-xs font-mono truncate max-w-[160px]"
                     style={{ color: "var(--text-muted)" }}
                     title={issue.target}
                   >
                     {issue.target}
                   </span>
+                  {issue.graphNodeId && onViewInGraph && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onViewInGraph(issue.graphNodeId);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          onViewInGraph(issue.graphNodeId);
+                        }
+                      }}
+                      className="text-[11px] font-medium underline cursor-pointer whitespace-nowrap"
+                      style={{ color: "var(--accent-purple)" }}
+                    >
+                      View in graph
+                    </span>
+                  )}
                   <EvidenceBadge evidenceType={issue.evidenceType} />
                 </div>
               </div>

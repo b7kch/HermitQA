@@ -1,0 +1,233 @@
+{
+  "nodes": [
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_002"
+      ],
+      "id": "app:server",
+      "kind": "app",
+      "label": "server.js (app-wide)",
+      "file": "server.js",
+      "line": 1
+    },
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_001"
+      ],
+      "id": "file:config.js",
+      "kind": "file",
+      "label": "config.js",
+      "file": "config.js",
+      "line": 1
+    },
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_005"
+      ],
+      "id": "file:public/style.css",
+      "kind": "file",
+      "label": "public/style.css",
+      "file": "public/style.css",
+      "line": 1
+    },
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_004"
+      ],
+      "id": "fn:renderOrderNote",
+      "kind": "function",
+      "label": "renderOrderNote()",
+      "file": "public/app.js",
+      "line": 16,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:validateCart",
+      "kind": "function",
+      "label": "validateCart()",
+      "file": "server.js",
+      "line": 27,
+      "isClient": false
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:calcTotal",
+      "kind": "function",
+      "label": "calcTotal()",
+      "file": "server.js",
+      "line": 35,
+      "isClient": false
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/health",
+      "kind": "route",
+      "label": "GET /api/health",
+      "file": "server.js",
+      "line": 45
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/cart",
+      "kind": "route",
+      "label": "GET /api/cart",
+      "file": "server.js",
+      "line": 54
+    },
+    {
+      "status": "crash",
+      "issueIds": [
+        "iss_003"
+      ],
+      "id": "route:POST /api/apply-coupon",
+      "kind": "route",
+      "label": "POST /api/apply-coupon",
+      "file": "server.js",
+      "line": 60
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:POST /api/checkout",
+      "kind": "route",
+      "label": "POST /api/checkout",
+      "file": "server.js",
+      "line": 91
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "file:public/app.js",
+      "kind": "file",
+      "label": "public/app.js",
+      "file": "public/app.js",
+      "line": 1,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "client:/api/apply-coupon",
+      "kind": "function",
+      "label": "client /api/apply-coupon",
+      "file": "public/app.js",
+      "line": 31,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "client:/api/checkout",
+      "kind": "function",
+      "label": "client /api/checkout",
+      "file": "public/app.js",
+      "line": 73,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "ext:dynamic:rule",
+      "kind": "external",
+      "label": "rule() [dynamic]",
+      "file": "server.js",
+      "line": 70
+    }
+  ],
+  "edges": [
+    {
+      "from": "app:server",
+      "to": "file:config.js",
+      "kind": "imports",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/health",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/cart",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:POST /api/apply-coupon",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:POST /api/checkout",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "file:public/app.js",
+      "to": "fn:renderOrderNote",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "client:/api/apply-coupon",
+      "to": "route:POST /api/apply-coupon",
+      "kind": "requests",
+      "resolved": true
+    },
+    {
+      "from": "client:/api/checkout",
+      "to": "route:POST /api/checkout",
+      "kind": "requests",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "fn:calcTotal",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:GET /api/cart",
+      "to": "fn:validateCart",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:POST /api/apply-coupon",
+      "to": "fn:calcTotal",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:POST /api/apply-coupon",
+      "to": "ext:dynamic:rule",
+      "kind": "calls",
+      "resolved": false
+    },
+    {
+      "from": "route:POST /api/checkout",
+      "to": "fn:validateCart",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:POST /api/checkout",
+      "to": "fn:calcTotal",
+      "kind": "calls",
+      "resolved": true
+    }
+  ],
+  "skippedFiles": []
+}

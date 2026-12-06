@@ -141,6 +141,24 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
         endpointPath = firstErr.url;
       }
       const hasStack = /"stack"|at\s+\w+|\bError\b/i.test(firstErr.bodyText);
+      const stackFrames = [];
+      try {
+        const parsed = JSON.parse(firstErr.bodyText);
+        if (typeof parsed.stack === "string") {
+          for (const rawLine of parsed.stack.split("\n")) {
+            const m = rawLine.match(/at\s+(?:([^\s(]+)\s+\()?([^():\s]+(?:\.js|\.mjs|\.cjs)):(\d+):\d+\)?/);
+            if (m && !m[2].includes("node_modules") && !m[2].startsWith("node:")) {
+              stackFrames.push({
+                file: path.basename(m[2]),
+                line: Number(m[3]),
+                fn: m[1] || "<anonymous>",
+              });
+            }
+          }
+        }
+      } catch {
+        // non-JSON 500 body
+      }
       const beforeScreenshot = await captureScreenshot(page, runId, "dast-api");
       issues.push({
         nodeId: "dast-api",
@@ -156,6 +174,7 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
           : `Empty form submission returned HTTP ${firstErr.status}.`,
         evidenceType: "VERIFIED_RUNTIME",
         origin: "RULE",
+        stackFrames,
         reproduce: `curl -X POST ${targetUrl}${endpointPath} -H 'Content-Type: application/json' -d '{}'`,
         beforeScreenshot,
         patchable: true,

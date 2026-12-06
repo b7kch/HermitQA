@@ -9,6 +9,7 @@ const DEMO_OUT_DIR = path.join(ROOT_DIR, "frontend", "public", "demo");
 const DEMO_SCREENSHOTS_DIR = path.join(DEMO_OUT_DIR, "screenshots");
 const { runVirtualFix } = require("../backend/engines/virtualFix");
 const { verifyPatch, COUPON_FIX_EDIT } = require("../backend/engines/realVerify");
+const { buildFlowGraph } = require("../backend/engines/flowGraph");
 
 function waitForServer(url, timeoutMs = 12000) {
   const start = Date.now();
@@ -121,6 +122,12 @@ async function main() {
     const rawRun1 = await runAudit("http://localhost:4000", "demo-app");
     const run1 = copyAndRewriteScreenshots(rawRun1);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-001.json"), JSON.stringify(run1, null, 2), "utf8");
+    const flowGraph1 = buildFlowGraph(path.join(ROOT_DIR, "demo-app"), run1.issues);
+    fs.writeFileSync(
+      path.join(DEMO_OUT_DIR, "flow-graph.json"),
+      JSON.stringify(flowGraph1, null, 2),
+      "utf8"
+    );
 
     console.log("Recording simulated previews and real verification for run-001...");
     const simulated = {};
@@ -172,6 +179,12 @@ async function main() {
     const rawRun2 = await runAudit("http://localhost:4000", "demo-app-fixed");
     const run2 = copyAndRewriteScreenshots(rawRun2);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-002-fixed.json"), JSON.stringify(run2, null, 2), "utf8");
+    const flowGraph2 = buildFlowGraph(path.join(ROOT_DIR, "demo-app-fixed"), run2.issues);
+    fs.writeFileSync(
+      path.join(DEMO_OUT_DIR, "flow-graph-fixed.json"),
+      JSON.stringify(flowGraph2, null, 2),
+      "utf8"
+    );
 
     console.log(`Recorded run-001.json: ${run1.releaseGate} (${run1.issues.length} issues)`);
     console.log(`Recorded run-002-fixed.json: ${run2.releaseGate} (${run2.issues.length} issues)`);

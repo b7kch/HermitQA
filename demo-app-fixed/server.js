@@ -19,6 +19,29 @@ app.use((req, res, next) => {
 
 app.use(express.static(path.join(__dirname, "public")));
 
+const DEFAULT_CART = [
+  { id: "kbd-01", name: "Wireless Mechanical Keyboard", price: 65.0, qty: 1 },
+  { id: "cbl-01", name: "USB-C Braided Cable", price: 24.0, qty: 1 },
+];
+
+function validateCart(items) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return { valid: false, items: [], subtotal: 0 };
+  }
+  const subtotal = items.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.qty || 1), 0);
+  return { valid: true, items, subtotal: Number(subtotal.toFixed(2)) };
+}
+
+function calcTotal(subtotal, discountPercent) {
+  const discount = Number((subtotal * (discountPercent / 100)).toFixed(2));
+  const total = Number((subtotal - discount).toFixed(2));
+  return { subtotal, discount, total };
+}
+
+const discountRules = {
+  SAVE20: (subtotal) => calcTotal(subtotal, 20),
+};
+
 app.get("/api/health", (req, res) => {
   res.json({
     status: "ok",
@@ -26,6 +49,11 @@ app.get("/api/health", (req, res) => {
     port: PORT,
     apiKeyConfigured: Boolean(API_KEY),
   });
+});
+
+app.get("/api/cart", (req, res) => {
+  const cart = validateCart(DEFAULT_CART);
+  res.json(cart);
 });
 
 app.post("/api/apply-coupon", (req, res) => {
@@ -38,11 +66,15 @@ app.post("/api/apply-coupon", (req, res) => {
   }
 
   const code = rawCode.trim().toUpperCase();
-  if (code === "SAVE20") {
+  const basePricing = calcTotal(89.0, 0);
+  const rule = discountRules[code];
+  if (typeof rule === "function") {
+    const pricing = rule(basePricing.subtotal);
     return res.json({
       valid: true,
-      code: "SAVE20",
+      code,
       discountPercent: 20,
+      total: pricing.total,
       message: "20% discount applied!",
     });
   }
@@ -58,9 +90,9 @@ app.post("/api/checkout", (req, res) => {
   if (!name || !email) {
     return res.status(400).json({ error: "Name and email are required." });
   }
-  const subtotal = 89.0;
-  const discount = coupon && coupon.trim().toUpperCase() === "SAVE20" ? subtotal * 0.2 : 0;
-  const total = Number((subtotal - discount).toFixed(2));
+  const cart = validateCart(DEFAULT_CART);
+  const discountPercent = coupon && coupon.trim().toUpperCase() === "SAVE20" ? 20 : 0;
+  const { subtotal, discount, total } = calcTotal(cart.subtotal, discountPercent);
 
   res.json({
     orderId: `QC-${Date.now()}`,
