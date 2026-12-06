@@ -1,0 +1,25 @@
+{
+  "runId": "run_1796547645191",
+  "timestamp": "2026-12-06T09:00:48.881Z",
+  "targetUrl": "http://localhost:4000",
+  "folderPath": "demo-app-fixed",
+  "releaseGate": "NO BLOCKERS DETECTED",
+  "coverage": {
+    "appBooted": true,
+    "filesScanned": 6,
+    "checksRun": 30,
+    "checksSkipped": 0,
+    "endpointsProbed": 3,
+    "notChecked": [
+      "login/session flows",
+      "business-logic flaws"
+    ]
+  },
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "medium": 0,
+    "passRate": 100
+  },
+  "issues": []
+}
