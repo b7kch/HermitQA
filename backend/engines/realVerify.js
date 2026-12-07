@@ -287,7 +287,7 @@ async function verifyPatch({
       detail: behaviorOk
         ? `All ${baselineProbes.filter((b) => b.ok).length} baseline 2xx endpoints still return 2xx.`
         : `Broken endpoint(s): ${broken
-            .map((b, idx) => `${b.name} (was ${b.status}, now ${afterProbes[baselineProbes.indexOf(b)].status})`)
+            .map((b) => `${b.name} (was ${b.status}, now ${afterProbes[baselineProbes.indexOf(b)].status})`)
             .join("; ")}`,
     });
 

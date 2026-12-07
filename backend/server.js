@@ -67,34 +67,6 @@ function appendHistory(run) {
   fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2), "utf8");
 }
 
-function computeSummaryAndGate(issues, checksRun) {
-  let critical = 0;
-  let high = 0;
-  let medium = 0;
-
-  for (const issue of issues) {
-    if (issue.severity === "CRITICAL") critical += 1;
-    else if (issue.severity === "HIGH") high += 1;
-    else if (issue.severity === "MEDIUM") medium += 1;
-  }
-
-  const totalChecks = Math.max(checksRun, 1);
-  const failedChecks = Math.min(issues.length, totalChecks);
-  const passRate = Number((((totalChecks - failedChecks) / totalChecks) * 100).toFixed(1));
-
-  let releaseGate = "NO BLOCKERS DETECTED";
-  if (critical > 0 || high > 0) {
-    releaseGate = "DO NOT SHIP";
-  } else if (medium > 0) {
-    releaseGate = "REVIEW NEEDED";
-  }
-
-  return {
-    releaseGate,
-    summary: { critical, high, medium, passRate },
-  };
-}
-
 function mergeIssues(sastIssues, dastIssues) {
   const hasDomXss = dastIssues.some((iss) => iss.issueType === "DOM_XSS");
   const xssSastMatches = [];
