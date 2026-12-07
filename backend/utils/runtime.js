@@ -8,9 +8,17 @@ const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
 
 const IS_WIN = process.platform === "win32";
-const NPM_BIN = IS_WIN ? "npm.cmd" : "npm";
+const NPM_CLI = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+const HAS_NPM_CLI = fs.existsSync(NPM_CLI);
 const MIN_PORT = 4100;
 const MAX_PORT = 4199;
+
+function getNpmInvocation(args) {
+  if (HAS_NPM_CLI) {
+    return { bin: process.execPath, args: [NPM_CLI, ...args] };
+  }
+  return { bin: "npm", args };
+}
 
 function detectStart(dir) {
   const pkgPath = path.join(dir, "package.json");
@@ -35,12 +43,13 @@ function detectStart(dir) {
 async function install(dir) {
   const hasLockfile = fs.existsSync(path.join(dir, "package-lock.json"));
   const subcommand = hasLockfile ? "ci" : "install";
-  const args = [subcommand, "--ignore-scripts", "--no-audit", "--no-fund"];
+  const inv = getNpmInvocation([subcommand, "--ignore-scripts", "--no-audit", "--no-fund"]);
 
-  await execFileAsync(NPM_BIN, args, {
+  await execFileAsync(inv.bin, inv.args, {
     cwd: dir,
     timeout: 180000,
-    shell: IS_WIN,
+    maxBuffer: 4 * 1024 * 1024,
+    shell: false,
     env: { ...process.env, npm_config_loglevel: "error" },
   });
 
@@ -69,9 +78,14 @@ function killProcessTree(child) {
   return new Promise((resolve) => {
     if (!child || !child.pid) return resolve();
     if (IS_WIN) {
-      execFile("taskkill", ["/F", "/T", "/PID", String(child.pid)], () => {
-        setTimeout(resolve, 300);
-      });
+      execFile(
+        "taskkill",
+        ["/F", "/T", "/PID", String(child.pid)],
+        { timeout: 5000, shell: false },
+        () => {
+          setTimeout(resolve, 300);
+        }
+      );
     } else {
       try {
         process.kill(-child.pid, "SIGTERM");
@@ -112,9 +126,10 @@ async function pollReady(url, timeoutMs = 20000) {
 
 async function start(dir) {
   const port = await findFreePort();
-  const child = spawn(NPM_BIN, ["start"], {
+  const inv = getNpmInvocation(["start"]);
+  const child = spawn(inv.bin, inv.args, {
     cwd: dir,
-    shell: IS_WIN,
+    shell: false,
     detached: !IS_WIN,
     stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, PORT: String(port) },

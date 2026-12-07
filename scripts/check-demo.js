@@ -31,15 +31,28 @@ function main() {
     "flow-graph-fixed.json",
     "fixes/fix-previews.json",
     "verification.json",
+    "report.pdf",
     "repos/flawed-repo/run.json",
     "repos/flawed-repo/flow-graph.json",
+    "repos/flawed-repo/previews.json",
     "repos/flawed-repo/verification.json",
+    "repos/flawed-repo/report.pdf",
   ];
 
   for (const rel of required) {
     const full = path.join(DEMO_DIR, rel);
     if (!fs.existsSync(full)) {
       throw new Error(`Required demo file missing: ${rel}`);
+    }
+    const stat = fs.statSync(full);
+    if (stat.size === 0) {
+      throw new Error(`Required demo file is empty: ${rel}`);
+    }
+    if (rel.endsWith(".json")) {
+      const raw = fs.readFileSync(full, "utf8");
+      if (/localhost:5000|127\.0\.0\.1:5000/i.test(raw)) {
+        throw new Error(`Demo JSON contains disallowed port 5000 reference: ${rel}`);
+      }
     }
   }
 

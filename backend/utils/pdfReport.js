@@ -33,14 +33,27 @@ function resolveSafeImagePath(rawPath) {
     candidate = path.resolve(ROOT_DIR, rawPath);
   }
 
-  const allowed = ALLOWED_IMAGE_ROOTS.some(
-    (root) => candidate === root || candidate.startsWith(root + path.sep)
-  );
-  if (!allowed || !fs.existsSync(candidate)) return null;
+  if (!fs.existsSync(candidate)) return null;
+  let realCandidate;
+  try {
+    realCandidate = fs.realpathSync(candidate);
+  } catch {
+    return null;
+  }
 
-  const ext = path.extname(candidate).toLowerCase();
+  const allowed = ALLOWED_IMAGE_ROOTS.some((root) => {
+    try {
+      const realRoot = fs.realpathSync(root);
+      return realCandidate === realRoot || realCandidate.startsWith(realRoot + path.sep);
+    } catch {
+      return false;
+    }
+  });
+  if (!allowed) return null;
+
+  const ext = path.extname(realCandidate).toLowerCase();
   const mime = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
-  const b64 = fs.readFileSync(candidate).toString("base64");
+  const b64 = fs.readFileSync(realCandidate).toString("base64");
   return `data:${mime};base64,${b64}`;
 }
 

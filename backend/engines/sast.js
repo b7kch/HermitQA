@@ -2,7 +2,15 @@ const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
 
-const IGNORED_DIRS = new Set(["node_modules", ".git", "screenshots", "data", "dist", "build"]);
+const IGNORED_DIRS = new Set(["node_modules", ".git", "screenshots", "data", "dist", "build", "coverage"]);
+const FIXTURE_PREFIXES = [
+  "frontend/public/demo",
+  "backend/public",
+  "backend/test",
+  "backend/templates/benchmarks",
+  "demo-app",
+  "demo-app-fixed",
+];
 const CODE_EXTENSIONS = new Set([".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".html"]);
 
 const SECRET_PATTERNS = [
@@ -16,7 +24,7 @@ const UNSAFE_PATTERNS = [
   { name: "innerHTML =", regex: /\.innerHTML\s*=/, cwe: "CWE-79", snippet: "element.textContent = value;" },
 ];
 
-function collectFiles(rootDir) {
+function collectFiles(rootDir, { includeFixtures = false } = {}) {
   const results = [];
 
   function walk(dir) {
@@ -26,6 +34,13 @@ function collectFiles(rootDir) {
     for (const entry of entries) {
       if (IGNORED_DIRS.has(entry.name)) continue;
       const fullPath = path.join(dir, entry.name);
+      const relPosix = path.relative(rootDir, fullPath).replace(/\\/g, "/");
+      if (
+        !includeFixtures &&
+        FIXTURE_PREFIXES.some((prefix) => relPosix === prefix || relPosix.startsWith(`${prefix}/`))
+      ) {
+        continue;
+      }
       if (entry.isDirectory()) {
         walk(fullPath);
       } else if (entry.isFile()) {
@@ -45,8 +60,8 @@ function isBadFilename(filename) {
   return false;
 }
 
-function runSast(folderPath) {
-  const files = collectFiles(folderPath);
+function runSast(folderPath, options = {}) {
+  const files = collectFiles(folderPath, options);
   const issues = [];
   let checksRun = 0;
 
@@ -141,31 +156,38 @@ function runSast(folderPath) {
         });
       }
     } else if (ext === ".js" || ext === ".cjs") {
-      checksRun += 1;
-      try {
-        new vm.Script(content, { filename: relPath });
-      } catch (err) {
-        issues.push({
-          nodeId: "sast-hygiene",
-          engine: "SAST",
-          issueType: "SYNTAX_ERROR",
-          severity: "HIGH",
-          owasp: "OWASP A10:2025",
-          cwe: "CWE-20",
-          title: `JavaScript syntax error in ${relPath}`,
-          target: relPath,
-          evidence: err.message,
-          evidenceType: "PATTERN_MATCH",
-        origin: "RULE",
-        graphNodeId: null,
-          reproduce: `node --check "${relPath}"`,
-          beforeScreenshot: null,
-          patchable: false,
-          fixTemplateId: "FIX_SYNTAX_ERROR",
-          fixCodeSnippet: "Fix JavaScript syntax error.",
-          cursorFixPrompt: `Fix the JavaScript syntax error in ${relPath}: ${err.message}`,
-          fixStatus: "NONE",
-        });
+      const isEsmSyntax =
+        ext === ".js" &&
+        (baseName.endsWith(".config.js") ||
+          relPath.startsWith("frontend/") ||
+          /^\s*(import\s+[\w*{'"`]|export\s+(default|const|let|var|function|class|\{))/m.test(content));
+      if (!isEsmSyntax) {
+        checksRun += 1;
+        try {
+          new vm.Script(content, { filename: relPath });
+        } catch (err) {
+          issues.push({
+            nodeId: "sast-hygiene",
+            engine: "SAST",
+            issueType: "SYNTAX_ERROR",
+            severity: "HIGH",
+            owasp: "OWASP A10:2025",
+            cwe: "CWE-20",
+            title: `JavaScript syntax error in ${relPath}`,
+            target: relPath,
+            evidence: err.message,
+            evidenceType: "PATTERN_MATCH",
+            origin: "RULE",
+            graphNodeId: null,
+            reproduce: `node --check "${relPath}"`,
+            beforeScreenshot: null,
+            patchable: false,
+            fixTemplateId: "FIX_SYNTAX_ERROR",
+            fixCodeSnippet: "Fix JavaScript syntax error.",
+            cursorFixPrompt: `Fix the JavaScript syntax error in ${relPath}: ${err.message}`,
+            fixStatus: "NONE",
+          });
+        }
       }
     }
 

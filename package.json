@@ -20,7 +20,8 @@
     "lint": "eslint backend scripts mcp frontend/src",
     "format": "prettier --write \"backend/**/*.js\" \"frontend/src/**/*.{js,jsx}\" \"scripts/*.js\"",
     "bench": "node scripts/bench.js",
-    "test": "node --test backend/test/*.test.js"
+    "test": "node --test backend/test/*.test.js",
+    "verify:submit": "node -e \"const {execSync}=require('child_process'),fs=require('fs'),path=require('path');const run=(c,env)=>execSync(c,{stdio:'inherit',env:{...process.env,...env}});run('npm run test:clone-safety');run('npm test');run('node scripts/check-demo.js');run('npm --prefix frontend run build',{VITE_DEMO_MODE:'true'});for(const f of fs.readdirSync('frontend/dist/assets').filter(x=>x.endsWith('.js'))){if(fs.readFileSync(path.join('frontend/dist/assets',f),'utf8').includes('5000'))throw new Error('Found 5000 ref in '+f);}console.log('verify:submit PASSED');\""
   },
   "dependencies": {
     "@sparticuz/chromium": "^131.0.1",

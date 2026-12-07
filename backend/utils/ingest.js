@@ -116,6 +116,8 @@ async function cloneRepo(parsed) {
       ["clone", "--depth", "1", "--single-branch", "--no-tags", parsed.cloneUrl, cloneDir],
       {
         timeout: 60000,
+        maxBuffer: 2 * 1024 * 1024,
+        shell: false,
         env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
       }
     );
@@ -123,6 +125,8 @@ async function cloneRepo(parsed) {
     const { stdout } = await execFileAsync("git", ["rev-parse", "HEAD"], {
       cwd: cloneDir,
       timeout: 10000,
+      maxBuffer: 1024 * 1024,
+      shell: false,
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
     });
     const commit = stdout.trim();
