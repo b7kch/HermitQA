@@ -200,7 +200,7 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
   }
   .graph-img {
     width: 100%;
-    max-height: 260px;
+    max-height: 360px;
     object-fit: contain;
     background: #09090b;
     border: 1px solid #27272a;
@@ -265,11 +265,11 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
   }
   .shot-box img {
     width: 100%;
-    max-height: 180px;
+    max-height: 320px;
     object-fit: contain;
     border: 1px solid #d4d4d8;
     border-radius: 4px;
-    margin-top: 4px;
+    margin-top: 6px;
   }
   .footer {
     margin-top: 18px;

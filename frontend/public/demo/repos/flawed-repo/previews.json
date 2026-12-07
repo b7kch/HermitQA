@@ -1,0 +1,50 @@
+{
+  "MISSING_SECURITY_HEADERS": {
+    "issueId": "iss_004",
+    "issueType": "MISSING_SECURITY_HEADERS",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "CSP: missing, X-Frame-Options: missing",
+    "checkAfter": "page.route injected Content-Security-Policy & X-Frame-Options: DENY (simulated)",
+    "beforeScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_missing_security_headers_headers_sim_before.png",
+    "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_missing_security_headers_headers_sim_after.png",
+    "note": "Preview only. Injected security headers via Playwright page.route without modifying server code."
+  },
+  "DOM_XSS": {
+    "issueId": "iss_006",
+    "issueType": "DOM_XSS",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "window.__XSS_HIT === true (innerHTML sink executed canary)",
+    "checkAfter": "window.__XSS_HIT === false (innerHTML -> textContent in-browser)",
+    "beforeScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_dom_xss_xss_sim_before.png",
+    "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_dom_xss_xss_sim_after.png",
+    "note": "Preview only. Replaced innerHTML render with textContent in-browser without modifying public/app.js."
+  },
+  "MOBILE_OVERFLOW": {
+    "issueId": "iss_007",
+    "issueType": "MOBILE_OVERFLOW",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "544px vs 375px (overflow)",
+    "checkAfter": "375px vs 375px (max-width: 100% injected)",
+    "beforeScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_mobile_overflow_mobile_sim_before.png",
+    "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_mobile_overflow_mobile_sim_after.png",
+    "note": "Preview only. Injected responsive max-width: 100% rule in-browser without modifying CSS files."
+  },
+  "API_500": {
+    "issueId": "iss_005",
+    "issueType": "API_500",
+    "mode": "simulated",
+    "label": "Simulated preview",
+    "ok": true,
+    "checkBefore": "HTTP 500 stack trace on null title POST /api/notes",
+    "checkAfter": "HTTP 400 JSON validation response via page.route (simulated)",
+    "beforeScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_api_500_api500_sim_before.png",
+    "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_api_500_api500_sim_after.png",
+    "note": "Preview only. Intercepted POST /api/notes in-browser without modifying server.js."
+  }
+}

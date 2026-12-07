@@ -443,41 +443,65 @@ export default function ProjectDashboard({
               </p>
             ) : (
               <div className="w-full flex flex-col gap-gutter-sm">
-                {previewEntries.map(([key, sim]) => (
-                  <div
-                    key={key}
-                    className="w-full p-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border-strong flex flex-col gap-gutter-xs"
-                  >
-                    <div className="flex items-center justify-between gap-gutter-xs">
-                      <span className="font-mono text-mono-sm text-dark-on-surface font-semibold">{key}</span>
-                      <span className="font-mono text-label-sm text-royal-violet">Simulated</span>
-                    </div>
-                    <div className="font-mono text-mono-sm text-dark-on-surface-variant">
-                      - {sim.checkBefore}
-                    </div>
-                    <div className="font-mono text-mono-sm text-emerald-gate">
-                      + {sim.checkAfter}
-                    </div>
-                    {(sim.beforeScreenshot || sim.afterScreenshot) && (
-                      <div className="grid grid-cols-2 gap-gutter-xs pt-gutter-xs">
-                        {sim.beforeScreenshot && (
-                          <img
-                            src={sim.beforeScreenshot}
-                            alt={`${key} before`}
-                            className="w-full rounded border border-crimson-blocker/50"
-                          />
-                        )}
-                        {sim.afterScreenshot && (
-                          <img
-                            src={sim.afterScreenshot}
-                            alt={`${key} after simulated`}
-                            className="w-full rounded border border-royal-purple/50"
-                          />
-                        )}
+                {previewEntries.map(([key, sim]) => {
+                  const matchedIss =
+                    issues.find((i) => i.id === sim.issueId || i.issueType === (sim.issueType || key)) || null;
+                  return (
+                    <div
+                      key={key}
+                      className="w-full p-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border-strong flex flex-col gap-gutter-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
+                        <div className="flex flex-wrap items-center gap-gutter-xs min-w-0">
+                          <span className="font-mono text-mono-sm text-dark-on-surface font-semibold">
+                            {matchedIss ? matchedIss.title : key}
+                          </span>
+                          {matchedIss?.target && (
+                            <span className="font-mono text-label-sm px-1.5 py-0.5 rounded bg-obsidian-canvas border border-obsidian-border text-dark-on-surface-variant">
+                              {matchedIss.target}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-label-sm text-royal-violet shrink-0">Simulated</span>
                       </div>
-                    )}
-                  </div>
-                ))}
+                      <div className="font-mono text-mono-sm text-crimson-blocker">
+                        - {sim.checkBefore}
+                      </div>
+                      <div className="font-mono text-mono-sm text-emerald-gate">
+                        + {sim.checkAfter}
+                      </div>
+                      {sim.note && (
+                        <p className="font-body text-body-sm text-dark-on-surface-variant">{sim.note}</p>
+                      )}
+                      {(sim.beforeScreenshot || sim.afterScreenshot) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-xs pt-gutter-xs">
+                          {sim.beforeScreenshot && (
+                            <div className="flex flex-col gap-1">
+                              <span className="font-mono text-label-sm text-crimson-blocker">Before</span>
+                              <img
+                                src={sim.beforeScreenshot}
+                                alt={`${key} before`}
+                                className="w-full rounded border border-crimson-blocker/50"
+                              />
+                            </div>
+                          )}
+                          {sim.afterScreenshot && (
+                            <div className="flex flex-col gap-1">
+                              <span className="font-mono text-label-sm text-royal-violet">
+                                After (Simulated Preview)
+                              </span>
+                              <img
+                                src={sim.afterScreenshot}
+                                alt={`${key} after simulated`}
+                                className="w-full rounded border border-royal-purple/50"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

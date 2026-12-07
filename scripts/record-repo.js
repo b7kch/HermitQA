@@ -6,6 +6,7 @@ const { detectStart, install, start } = require("../backend/utils/runtime");
 const { runSast } = require("../backend/engines/sast");
 const { runDast } = require("../backend/engines/dast");
 const { buildFlowGraph } = require("../backend/engines/flowGraph");
+const { runVirtualFix } = require("../backend/engines/virtualFix");
 const { verifyPatch } = require("../backend/engines/realVerify");
 const { buildContext } = require("../backend/src/decision/context");
 const { planChecks } = require("../backend/src/decision/plan");
@@ -190,6 +191,27 @@ async function main() {
 
     fs.writeFileSync(path.join(OUT_DIR, "run.json"), JSON.stringify(auditRun, null, 2), "utf8");
     fs.writeFileSync(path.join(OUT_DIR, "flow-graph.json"), JSON.stringify(flowGraph, null, 2), "utf8");
+
+    // Record simulated fix previews while cloned app is still running on ephemeral port
+    console.log("Recording simulated fix previews...");
+    const previewableTypes = ["MISSING_SECURITY_HEADERS", "DOM_XSS", "MOBILE_OVERFLOW", "API_500"];
+    const previews = {};
+    for (const issueType of previewableTypes) {
+      const matched = mappedIssues.find((i) => i.issueType === issueType);
+      if (!matched) continue;
+      const sim = await runVirtualFix(
+        runtimeHandle.url,
+        issueType,
+        matched.id,
+        `${runId}_${issueType.toLowerCase()}`
+      );
+      previews[issueType] = {
+        ...sim,
+        beforeScreenshot: copyShot(sim.beforeScreenshot),
+        afterScreenshot: copyShot(sim.afterScreenshot),
+      };
+    }
+    fs.writeFileSync(path.join(OUT_DIR, "previews.json"), JSON.stringify(previews, null, 2), "utf8");
 
     // Curated verification (including rejected bad patch)
     const lookupKey = `${parsed.owner}/${parsed.repo}`;

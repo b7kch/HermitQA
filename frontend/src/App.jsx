@@ -85,9 +85,10 @@ export default function App() {
       setSelectedIssue(null);
       setSelectedNodeId(null);
       try {
-        const [runRes, graphRes, verRes] = await Promise.all([
+        const [runRes, graphRes, prevRes, verRes] = await Promise.all([
           fetch("./demo/repos/flawed-repo/run.json", { cache: "no-store" }),
           fetch("./demo/repos/flawed-repo/flow-graph.json", { cache: "no-store" }).catch(() => null),
+          fetch("./demo/repos/flawed-repo/previews.json", { cache: "no-store" }).catch(() => null),
           fetch("./demo/repos/flawed-repo/verification.json", { cache: "no-store" }).catch(() => null),
         ]);
         if (!runRes.ok) {
@@ -95,8 +96,8 @@ export default function App() {
         }
         setAuditRun(await runRes.json());
         setFlowGraph(graphRes && graphRes.ok ? await graphRes.json() : null);
+        setFixPreviews(prevRes && prevRes.ok ? await prevRes.json() : {});
         setVerificationData(verRes && verRes.ok ? await verRes.json() : null);
-        setFixPreviews({});
         setActiveMode("buggy");
       } catch (err) {
         setError(err.message || "Could not load recorded flawed repo run.");
