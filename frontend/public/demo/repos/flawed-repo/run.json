@@ -1,8 +1,8 @@
 {
   "runId": "run_mock_notes",
-  "timestamp": "2026-12-07T03:38:10.444Z",
+  "timestamp": "2026-12-07T04:04:09.997Z",
   "targetUrl": "http://127.0.0.1:4100",
-  "folderPath": "clones/local-hermitqa-mock-notes",
+  "folderPath": "clones/b7kch-HermitQA-flawed_repo",
   "releaseGate": "DO NOT SHIP",
   "coverage": {
     "appBooted": true,
@@ -172,9 +172,9 @@
     }
   ],
   "repo": {
-    "url": "B:\\HermitQA\\hermitqa-mock-notes",
+    "url": "https://github.com/b7kch/HermitQA-flawed_repo",
     "commit": "4ee7d0c93964519c3d54bc0892820039aa45b89d",
-    "clonedAt": "2026-12-07T03:38:05.925Z",
+    "clonedAt": "2026-12-07T04:04:05.981Z",
     "startCommand": "node server.js"
   }
 }
