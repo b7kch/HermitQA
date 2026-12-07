@@ -10,6 +10,7 @@ const { verifyPatch } = require("../backend/engines/realVerify");
 const { buildContext } = require("../backend/src/decision/context");
 const { planChecks } = require("../backend/src/decision/plan");
 const { rankFindings } = require("../backend/src/decision/prioritize");
+const { generatePdfReport } = require("../backend/utils/pdfReport");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const BACKEND_SCREENSHOTS_DIR = path.join(ROOT_DIR, "backend", "screenshots");
@@ -237,6 +238,14 @@ async function main() {
       JSON.stringify(verificationPayload, null, 2),
       "utf8"
     );
+
+    console.log("Generating static repo PDF report...");
+    const reportBuf = await generatePdfReport({
+      auditRun,
+      flowGraph,
+      verification: verificationPayload,
+    });
+    fs.writeFileSync(path.join(OUT_DIR, "report.pdf"), reportBuf);
 
     console.log(
       `Recorded ${repoMeta.url} @ ${repoMeta.commit.slice(0, 7)}: ${auditRun.releaseGate} (${auditRun.issues.length} issues)`

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AppShell from "./components/AppShell";
 import MainDashboard from "./components/MainDashboard";
 import ProjectDashboard from "./components/ProjectDashboard";
@@ -48,6 +48,8 @@ export default function App() {
   const [warning, setWarning] = useState("");
   const [repoJobStep, setRepoJobStep] = useState("");
   const [repoJobError, setRepoJobError] = useState("");
+  const [pdfExporting, setPdfExporting] = useState(false);
+  const graphContainerRef = useRef(null);
 
   async function loadRecordedRun(filePath, mode) {
     setLoading(true);
@@ -335,6 +337,89 @@ export default function App() {
     }, 60);
   }
 
+  async function captureGraphPng() {
+    try {
+      const container = graphContainerRef.current;
+      const svg = container?.querySelector("svg");
+      if (!svg) return null;
+      const rect = svg.getBoundingClientRect();
+      const width = Math.max(600, Math.round(rect.width || 800));
+      const height = Math.max(320, Math.round(rect.height || 460));
+      const cloned = svg.cloneNode(true);
+      cloned.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      cloned.setAttribute("width", String(width));
+      cloned.setAttribute("height", String(height));
+      const svgStr = new window.XMLSerializer().serializeToString(cloned);
+      const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const dataUri = await new Promise((resolve) => {
+        const img = new window.Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#09090B";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          URL.revokeObjectURL(svgUrl);
+          resolve(canvas.toDataURL("image/png"));
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(svgUrl);
+          resolve(null);
+        };
+        img.src = svgUrl;
+      });
+      return dataUri;
+    } catch {
+      return null;
+    }
+  }
+
+  async function handleDownloadPdf() {
+    if (!auditRun) return;
+    if (IS_DEMO_MODE) {
+      const pdfUrl =
+        demoTarget === "mock-repo" ? "./demo/repos/flawed-repo/report.pdf" : "./demo/report.pdf";
+      const a = document.createElement("a");
+      a.href = pdfUrl;
+      a.download = `hermitqa-${demoTarget === "mock-repo" ? "flawed-repo" : "demo-app"}-report.pdf`;
+      a.click();
+      return;
+    }
+    setPdfExporting(true);
+    setError("");
+    try {
+      const graphImageBase64 = await captureGraphPng();
+      const res = await fetch(`${API_BASE}/api/export-pdf`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          auditRun,
+          flowGraph,
+          verification: verificationData,
+          graphImageBase64,
+        }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `PDF export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hermitqa-${auditRun.runId || "report"}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.message || "PDF export failed.");
+    } finally {
+      setPdfExporting(false);
+    }
+  }
+
   return (
     <>
       <AppShell
@@ -349,6 +434,8 @@ export default function App() {
         onSelectDemoTarget={loadDemoTarget}
         auditRun={auditRun}
         activeTargetLabel={activeTargetLabel}
+        onDownloadPdf={handleDownloadPdf}
+        pdfExporting={pdfExporting}
       >
         <div className="sr-only" aria-live="polite">
           {loading
@@ -412,6 +499,9 @@ export default function App() {
               onSelectIssue={setSelectedIssue}
               onViewInGraph={(nodeId) => setSelectedNodeId(nodeId)}
               onBackToMain={() => setActiveView("main")}
+              onDownloadPdf={handleDownloadPdf}
+              pdfExporting={pdfExporting}
+              graphContainerRef={graphContainerRef}
             />
           )}
       </AppShell>

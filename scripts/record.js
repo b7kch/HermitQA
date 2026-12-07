@@ -14,6 +14,7 @@ const { runVirtualFix } = require("../backend/engines/virtualFix");
 const { verifyPatch } = require("../backend/engines/realVerify");
 const { FIX_TEMPLATES } = require("../backend/templates/fixTemplates");
 const { buildFlowGraph } = require("../backend/engines/flowGraph");
+const { generatePdfReport } = require("../backend/utils/pdfReport");
 
 function waitForServer(url, timeoutMs = 12000) {
   const start = Date.now();
@@ -182,6 +183,14 @@ async function main() {
       JSON.stringify(verificationPayload, null, 2),
       "utf8"
     );
+
+    console.log("Generating static demo PDF report...");
+    const reportBuf = await generatePdfReport({
+      auditRun: run1,
+      flowGraph: flowGraph1,
+      verification: verificationPayload,
+    });
+    fs.writeFileSync(path.join(DEMO_OUT_DIR, "report.pdf"), reportBuf);
 
     await stopProcess(targetProc);
     targetProc = null;

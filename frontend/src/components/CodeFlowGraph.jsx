@@ -45,6 +45,7 @@ export default function CodeFlowGraph({
   selectedNodeId,
   onSelectNode,
   onOpenIssue,
+  graphContainerRef,
 }) {
   const [viewMode, setViewMode] = useState("graph");
   const nodes = graphData?.nodes || [];
@@ -250,6 +251,7 @@ export default function CodeFlowGraph({
 
       {viewMode === "graph" ? (
         <div
+          ref={graphContainerRef}
           className="w-full h-[460px] sm:h-[560px] rounded-xl overflow-hidden"
           style={{
             backgroundColor: "var(--bg-canvas)",

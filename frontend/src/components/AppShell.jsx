@@ -12,6 +12,8 @@ export default function AppShell({
   onSelectDemoTarget,
   auditRun,
   activeTargetLabel,
+  onDownloadPdf,
+  pdfExporting,
   children,
 }) {
   return (
@@ -80,6 +82,8 @@ export default function AppShell({
           demoTarget={demoTarget}
           onSelectDemoTarget={onSelectDemoTarget}
           auditRun={auditRun}
+          onDownloadPdf={onDownloadPdf}
+          pdfExporting={pdfExporting}
         />
 
         <main className="flex-1 min-w-0 w-full px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg text-left">

@@ -21,6 +21,9 @@ export default function ProjectDashboard({
   onSelectIssue,
   onViewInGraph,
   onBackToMain,
+  onDownloadPdf,
+  pdfExporting,
+  graphContainerRef,
 }) {
   const [copiedId, setCopiedId] = useState(null);
 
@@ -34,6 +37,34 @@ export default function ProjectDashboard({
 
   const activeBug = selectedIssue || issues[0] || null;
   const activeSim = activeBug?.nodeId ? fixPreviews?.[activeBug.nodeId] : null;
+
+  const targetName = auditRun?.repo?.url
+    ? `${auditRun.repo.url.replace("https://github.com/", "")}${
+        auditRun.repo.commit ? ` @ ${String(auditRun.repo.commit).slice(0, 7)}` : ""
+      }`
+    : auditRun?.folderPath || auditRun?.targetUrl || "workspace";
+  const blockerCount = (auditRun?.summary?.critical ?? 0) + (auditRun?.summary?.high ?? 0);
+  const topPriority = (auditRun?.recommendedOrder || [])[0];
+  const highestBlast =
+    topPriority?.routeImpact > 0
+      ? `${topPriority.title} (${topPriority.routeImpact} upstream route${topPriority.routeImpact > 1 ? "s" : ""})`
+      : issues[0]?.title || "none";
+  const verifiedPassCount = verifiedEntries.filter(([, v]) => v?.verified).length;
+  const notCheckedText = (auditRun?.coverage?.notChecked || []).join(", ") || "none";
+  const briefingSummary =
+    issues.length === 0
+      ? `Audit of ${targetName} completed with NO BLOCKERS DETECTED across ${
+          auditRun?.coverage?.checksRun ?? 0
+        } deterministic checks. Not checked: ${notCheckedText}.`
+      : `Audit of ${targetName} flagged ${blockerCount} blocker${blockerCount === 1 ? "" : "s"} (${
+          auditRun?.summary?.critical ?? 0
+        } Critical, ${auditRun?.summary?.high ?? 0} High) across ${issues.length} findings. Highest blast-radius item: ${highestBlast}${
+          unresolvedCount > 0 ? `, with ${unresolvedCount} unresolved dynamic call edge(s)` : ""
+        }. ${
+          verifiedPassCount > 0
+            ? `${verifiedPassCount} template patch(es) verified on isolated :4001 temp copies.`
+            : "Verify patches on isolated :4001 temp copies before applying."
+        } Not checked: ${notCheckedText}.`;
 
   async function handleCopyPrompt(iss) {
     if (!iss) return;
@@ -80,6 +111,17 @@ export default function ProjectDashboard({
         </div>
 
         <div className="flex flex-wrap items-center gap-gutter-sm">
+          <button
+            type="button"
+            disabled={!auditRun || pdfExporting}
+            onClick={onDownloadPdf}
+            className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-obsidian-elevated border border-royal-purple/60 text-royal-violet font-label text-label-md hover:bg-royal-purple/15 transition-colors duration-state-change ease-state-change disabled:opacity-50"
+          >
+            <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+              picture_as_pdf
+            </span>
+            <span>{pdfExporting ? "Exporting PDF..." : "Download PDF Report"}</span>
+          </button>
           {isDemoMode && demoTarget === "sample" && (
             <button
               type="button"
@@ -102,6 +144,26 @@ export default function ProjectDashboard({
       </div>
 
       <VerdictHeader auditRun={auditRun} activeMode={activeMode} />
+
+      {/* Hermit's Audit Briefing Card (Non-Gamified Executive Summary) */}
+      {auditRun && (
+        <section
+          aria-label="Hermit's Audit Briefing"
+          className="p-gutter-md rounded-md bg-obsidian-surface border border-obsidian-border flex items-start gap-gutter-md"
+        >
+          <img
+            src="./brand/hermitqa-icon.png"
+            alt="HermitQA"
+            className="h-8 w-8 shrink-0 object-contain rounded"
+          />
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="font-mono text-label-sm uppercase tracking-widest text-royal-violet">
+              HERMIT&apos;S AUDIT BRIEFING
+            </span>
+            <p className="font-body text-body-md text-dark-on-surface">{briefingSummary}</p>
+          </div>
+        </section>
+      )}
 
       <AssistantPanel
         auditRun={auditRun}
@@ -242,6 +304,7 @@ export default function ProjectDashboard({
             selectedNodeId={selectedNodeId}
             onSelectNode={onSelectNode}
             onOpenIssue={onSelectIssue}
+            graphContainerRef={graphContainerRef}
           />
         </div>
       </section>

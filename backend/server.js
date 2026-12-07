@@ -14,6 +14,7 @@ const { buildContext } = require("./src/decision/context");
 const { planChecks } = require("./src/decision/plan");
 const { rankFindings } = require("./src/decision/prioritize");
 const { evaluateVerdict } = require("./src/decision/verdict");
+const { generatePdfReport } = require("./utils/pdfReport");
 
 const BENCHMARKS_DIR = path.join(__dirname, "templates", "benchmarks");
 const repoJobs = new Map();
@@ -553,6 +554,29 @@ app.post("/api/audit", async (req, res) => {
     return res.json(auditRun);
   } catch (err) {
     return res.status(500).json({ error: err.message || "Audit failed." });
+  }
+});
+
+app.post("/api/export-pdf", express.json({ limit: "2mb" }), async (req, res) => {
+  try {
+    const { auditRun, flowGraph, verification, graphImageBase64 } = req.body || {};
+    if (!auditRun || typeof auditRun !== "object") {
+      return res.status(400).json({ error: "auditRun payload is required." });
+    }
+    const pdfBuffer = await generatePdfReport({
+      auditRun,
+      flowGraph: flowGraph || { nodes: [], edges: [] },
+      verification: verification || null,
+      graphImageBase64: typeof graphImageBase64 === "string" ? graphImageBase64 : null,
+    });
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="hermitqa-${String(auditRun.runId || "report").replace(/[^a-zA-Z0-9_-]/g, "")}.pdf"`
+    );
+    return res.send(pdfBuffer);
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "PDF export failed." });
   }
 });
 

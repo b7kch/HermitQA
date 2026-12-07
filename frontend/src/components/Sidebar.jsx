@@ -17,6 +17,8 @@ export default function Sidebar({
   demoTarget,
   onSelectDemoTarget,
   auditRun,
+  onDownloadPdf,
+  pdfExporting,
 }) {
   function handleDownloadJson() {
     if (!auditRun) return;
@@ -237,6 +239,18 @@ export default function Sidebar({
                 open_in_new
               </span>
             </a>
+            <button
+              type="button"
+              tabIndex={open ? 0 : -1}
+              disabled={!auditRun || pdfExporting}
+              onClick={onDownloadPdf}
+              className="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-sm rounded bg-royal-purple/15 border border-royal-purple/50 text-royal-violet font-label text-label-md hover:bg-royal-purple/25 transition-colors duration-state-change ease-state-change disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                picture_as_pdf
+              </span>
+              <span>{pdfExporting ? "Exporting PDF..." : "Download PDF Report"}</span>
+            </button>
             <button
               type="button"
               tabIndex={open ? 0 : -1}
