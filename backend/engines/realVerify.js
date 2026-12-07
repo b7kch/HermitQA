@@ -56,26 +56,46 @@ function stopProcess(child) {
   });
 }
 
-async function probeBaseline2xx(baseUrl) {
-  const checks = [
-    { name: "GET /", url: `${baseUrl}/`, method: "GET" },
-    { name: "GET /api/health", url: `${baseUrl}/api/health`, method: "GET" },
-    { name: "GET /api/cart", url: `${baseUrl}/api/cart`, method: "GET" },
-    {
+async function probeBaseline2xx(baseUrl, sourceFolder) {
+  const serverPath = path.join(sourceFolder, "server.js");
+  const serverSrc = fs.existsSync(serverPath) ? fs.readFileSync(serverPath, "utf8") : "";
+
+  const checks = [{ name: "GET /", url: `${baseUrl}/`, method: "GET" }];
+
+  if (serverSrc.includes("/api/health")) {
+    checks.push({ name: "GET /api/health", url: `${baseUrl}/api/health`, method: "GET" });
+  }
+  if (serverSrc.includes("/api/cart")) {
+    checks.push({ name: "GET /api/cart", url: `${baseUrl}/api/cart`, method: "GET" });
+  }
+  if (serverSrc.includes("/api/apply-coupon")) {
+    checks.push({
       name: "POST /api/apply-coupon (SAVE20)",
       url: `${baseUrl}/api/apply-coupon`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code: "SAVE20" }),
-    },
-    {
+    });
+  }
+  if (serverSrc.includes("/api/checkout")) {
+    checks.push({
       name: "POST /api/checkout",
       url: `${baseUrl}/api/checkout`,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: "Ada", email: "ada@example.com", coupon: "SAVE20", note: "ok" }),
-    },
-  ];
+    });
+  }
+  if (serverSrc.includes("/api/notes")) {
+    checks.push({ name: "GET /api/notes", url: `${baseUrl}/api/notes`, method: "GET" });
+    checks.push({
+      name: "POST /api/notes (valid)",
+      url: `${baseUrl}/api/notes`,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Baseline note", body: "Check 2xx", tag: "general" }),
+    });
+  }
 
   const results = [];
   for (const c of checks) {
@@ -111,7 +131,7 @@ async function verifyPatch({
     const baselineKeys = new Set(
       [...baseSast.issues, ...baseDast.issues].map((i) => `${i.issueType}::${i.target}`)
     );
-    const baselineProbes = await probeBaseline2xx(baselineUrl);
+    const baselineProbes = await probeBaseline2xx(baselineUrl, sourceFolder);
 
     copyDirExcludingNodeModules(sourceFolder, tempDir);
 
@@ -133,19 +153,22 @@ async function verifyPatch({
         patchDetail = `Target file missing or outside temp dir: ${edit.file}`;
         break;
       }
-      const content = fs.readFileSync(targetFile, "utf8");
-      const firstIdx = content.indexOf(edit.find);
-      const lastIdx = content.lastIndexOf(edit.find);
+      const rawContent = fs.readFileSync(targetFile, "utf8");
+      const content = rawContent.replace(/\r\n/g, "\n");
+      const findText = edit.find.replace(/\r\n/g, "\n");
+      const replaceText = edit.replace.replace(/\r\n/g, "\n");
+      const firstIdx = content.indexOf(findText);
+      const lastIdx = content.lastIndexOf(findText);
       if (firstIdx === -1 || firstIdx !== lastIdx) {
         patchValid = false;
         patchDetail = `Find block did not match uniquely in ${edit.file}.`;
         break;
       }
-      const updated = content.replace(edit.find, edit.replace);
+      const updated = content.replace(findText, replaceText);
       fs.writeFileSync(targetFile, updated, "utf8");
       if (targetFile.endsWith(".js")) patchedJsFiles.add(targetFile);
       diffChunks.push(
-        `--- a/${edit.file}\n+++ b/${edit.file}\n- ${edit.find.replace(/\n/g, "\n- ")}\n+ ${edit.replace.replace(/\n/g, "\n+ ")}`
+        `--- a/${edit.file}\n+++ b/${edit.file}\n- ${findText.replace(/\n/g, "\n- ")}\n+ ${replaceText.replace(/\n/g, "\n+ ")}`
       );
     }
     gates.push({ name: "patch_valid", passed: patchValid, detail: patchDetail });
@@ -180,12 +203,12 @@ async function verifyPatch({
     const fallbackModules = path.join(sourceFolder, "node_modules");
     child = spawn(process.execPath, [path.join(tempDir, "server.js")], {
       cwd: tempDir,
-      env: { ...process.env, NODE_PATH: fallbackModules },
+      env: { ...process.env, PORT: "4001", NODE_PATH: fallbackModules },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
     try {
-      await waitForServer("http://127.0.0.1:4001/api/health", 8000);
+      await waitForServer("http://127.0.0.1:4001/", 8000);
       gates.push({ name: "app_boots", passed: true, detail: "Temp copy booted on port 4001." });
     } catch (err) {
       gates.push({ name: "app_boots", passed: false, detail: err.message });
@@ -199,10 +222,17 @@ async function verifyPatch({
     }
 
     // Gate 4: bug_gone
+    const ISSUE_ALIASES = {
+      HARDCODED_KEY: ["HARDCODED_SECRET"],
+      MISSING_HEADERS_CORS: ["MISSING_SECURITY_HEADERS"],
+      XSS: ["DOM_XSS", "UNSAFE_PATTERN"],
+      DOM_XSS: ["DOM_XSS", "UNSAFE_PATTERN"],
+    };
+    const targetTypes = new Set([issueType, ...(ISSUE_ALIASES[issueType] || [])]);
     const afterSast = runSast(tempDir);
     const afterDast = await runDast("http://127.0.0.1:4001", `${runId}_after`);
     const afterIssues = [...afterSast.issues, ...afterDast.issues];
-    const bugGone = !afterIssues.some((i) => i.issueType === issueType);
+    const bugGone = !afterIssues.some((i) => targetTypes.has(i.issueType));
     gates.push({
       name: "bug_gone",
       passed: bugGone,
@@ -221,8 +251,9 @@ async function verifyPatch({
     }
 
     // Gate 5: no_regressions
+    const baseOrigin = new URL(baselineUrl).origin;
     const newIssues = afterIssues.filter((i) => {
-      const normalizedTarget = i.target.replace("127.0.0.1:4001", "127.0.0.1:4000");
+      const normalizedTarget = i.target.replace("http://127.0.0.1:4001", baseOrigin);
       return (
         !baselineKeys.has(`${i.issueType}::${normalizedTarget}`) &&
         !baselineKeys.has(`${i.issueType}::${i.target}`)
@@ -247,7 +278,7 @@ async function verifyPatch({
     }
 
     // Gate 6: behavior_preserved
-    const afterProbes = await probeBaseline2xx("http://127.0.0.1:4001");
+    const afterProbes = await probeBaseline2xx("http://127.0.0.1:4001", tempDir);
     const broken = baselineProbes.filter((bp, idx) => bp.ok && !afterProbes[idx].ok);
     const behaviorOk = broken.length === 0;
     gates.push({
@@ -270,11 +301,11 @@ async function verifyPatch({
       const vp = issueType === "MOBILE_OVERFLOW" ? { width: 375, height: 812 } : { width: 1280, height: 800 };
       const page = await browser.newPage({ viewport: vp });
       await page.goto("http://127.0.0.1:4001/", { waitUntil: "networkidle", timeout: 8000 });
-      if (issueType === "API_500") {
+      if (issueType === "API_500" && (await page.locator("#coupon-input").count()) > 0) {
         await page.locator("#coupon-input").fill("");
         await page.locator("#apply-coupon-btn").click();
         await page.waitForTimeout(300);
-      } else if (issueType === "DOM_XSS") {
+      } else if (issueType === "DOM_XSS" && (await page.locator("#order-note").count()) > 0) {
         await page.locator("#order-note").fill(XSS_CANARY);
         await page.waitForTimeout(250);
       }

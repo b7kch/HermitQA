@@ -2,12 +2,28 @@ const express = require("express");
 const fs = require("fs");
 const path = require("path");
 const { validateTarget, validateFolder, validateUrl } = require("./utils/guard");
+const { CLONES_ROOT, parseRepoUrl, cloneRepo, cleanupClone } = require("./utils/ingest");
+const { detectStart, install, start } = require("./utils/runtime");
 const { runSast } = require("./engines/sast");
 const { runDast } = require("./engines/dast");
 const { buildFlowGraph } = require("./engines/flowGraph");
 const { runVirtualFix } = require("./engines/virtualFix");
 const { verifyPatch } = require("./engines/realVerify");
 const { FIX_TEMPLATES } = require("./templates/fixTemplates");
+
+const BENCHMARKS_DIR = path.join(__dirname, "templates", "benchmarks");
+const repoJobs = new Map();
+
+// Clean up any leftover clones on server startup
+if (fs.existsSync(CLONES_ROOT)) {
+  for (const entry of fs.readdirSync(CLONES_ROOT)) {
+    try {
+      cleanupClone(path.join(CLONES_ROOT, entry));
+    } catch {
+      // ignore
+    }
+  }
+}
 
 const PORT = 5000;
 const DATA_DIR = path.join(__dirname, "data");
@@ -103,6 +119,59 @@ function mergeIssues(sastIssues, dastIssues) {
   return [...remainingSast, ...mergedDast];
 }
 
+function buildAuditRun({ runId, targetUrl, folderPath, resolvedFolder, sastResult, dastResult, repo }) {
+  const combinedIssues = mergeIssues(sastResult.issues, dastResult.issues).map((issue, idx) => ({
+    id: `iss_${String(idx + 1).padStart(3, "0")}`,
+    ...issue,
+  }));
+
+  const flowGraph = buildFlowGraph(resolvedFolder, combinedIssues);
+  const mappedIssues = combinedIssues.map((iss) => {
+    const matchedNode = flowGraph.nodes.find((n) => n.issueIds.includes(iss.id));
+    return matchedNode ? { ...iss, graphNodeId: matchedNode.id } : iss;
+  });
+
+  const totalChecksRun = sastResult.checksRun + dastResult.checksRun;
+  const { releaseGate, summary } = computeSummaryAndGate(mappedIssues, totalChecksRun);
+
+  const auditRun = {
+    runId,
+    timestamp: new Date().toISOString(),
+    targetUrl,
+    folderPath,
+    releaseGate,
+    coverage: {
+      appBooted: dastResult.appBooted,
+      filesScanned: sastResult.filesScanned,
+      checksRun: totalChecksRun,
+      checksSkipped: dastResult.checksSkipped,
+      endpointsProbed: dastResult.endpointsProbed,
+      notChecked: ["login/session flows", "business-logic flaws"],
+    },
+    summary,
+    issues: mappedIssues,
+  };
+
+  if (repo) {
+    auditRun.repo = repo;
+  }
+
+  return { auditRun, flowGraph };
+}
+
+function loadBenchmarkPatches(repoKey) {
+  const indexPath = path.join(BENCHMARKS_DIR, "index.json");
+  if (!fs.existsSync(indexPath)) return null;
+  const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
+  const normalized = String(repoKey || "").trim();
+  const shortName = normalized.includes("/") ? normalized.split("/").pop() : normalized;
+  const patchFile = index[normalized] || index[shortName];
+  if (!patchFile) return null;
+  const fullPath = path.join(BENCHMARKS_DIR, patchFile);
+  if (!fs.existsSync(fullPath)) return null;
+  return JSON.parse(fs.readFileSync(fullPath, "utf8"));
+}
+
 app.get("/api/history", (req, res) => {
   res.json(readHistory());
 });
@@ -140,7 +209,89 @@ app.post("/api/preview-fix", async (req, res) => {
 });
 
 app.post("/api/verify-fix", async (req, res) => {
-  const { url, targetUrl, folderPath, issueType, templateId } = req.body || {};
+  const { url, targetUrl, folderPath, issueType, templateId, repoUrl, repoName, useBadPatch } = req.body || {};
+
+  if (repoUrl || repoName) {
+    let parsed = null;
+    if (repoUrl) {
+      try {
+        parsed = parseRepoUrl(repoUrl);
+      } catch (err) {
+        return res.status(400).json({ error: err.message });
+      }
+    }
+
+    const lookupKey = parsed ? `${parsed.owner}/${parsed.repo}` : repoName;
+    const benchmark = loadBenchmarkPatches(lookupKey);
+    if (!benchmark) {
+      return res.json({
+        verified: false,
+        reason: "No curated patch for this repo. Use the fix prompt.",
+      });
+    }
+
+    let cloneInfo = null;
+    let runtimeHandle = null;
+    try {
+      let sourceFolder;
+      let baselineUrl;
+
+      if (parsed) {
+        cloneInfo = await cloneRepo(parsed);
+        await install(cloneInfo.cloneDir);
+        runtimeHandle = await start(cloneInfo.cloneDir);
+        sourceFolder = cloneInfo.cloneDir;
+        baselineUrl = runtimeHandle.url;
+      } else {
+        const folderCheck = validateFolder(folderPath);
+        const urlCheck = validateUrl(url || targetUrl);
+        if (!folderCheck.ok || !urlCheck.ok) {
+          return res.status(400).json({ error: folderCheck.error || urlCheck.error });
+        }
+        sourceFolder = folderCheck.resolvedFolder;
+        baselineUrl = urlCheck.targetUrl;
+      }
+
+      if (useBadPatch && benchmark.badPatchForDemo) {
+        const result = await verifyPatch({
+          sourceFolder,
+          baselineUrl,
+          issueType: "API_500",
+          edits: [benchmark.badPatchForDemo],
+        });
+        return res.json(result);
+      }
+
+      const selected = issueType
+        ? benchmark.patches.filter((p) => p.issueType === issueType)
+        : benchmark.patches;
+      if (selected.length === 0) {
+        return res.json({
+          verified: false,
+          reason: "No curated patch for this repo. Use the fix prompt.",
+        });
+      }
+      const result = await verifyPatch({
+        sourceFolder,
+        baselineUrl,
+        issueType: selected[0].issueType,
+        edits: selected,
+      });
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ error: err.message || "Benchmark verification failed." });
+    } finally {
+      if (runtimeHandle) await runtimeHandle.stop().catch(() => {});
+      if (cloneInfo?.cloneDir) {
+        try {
+          cleanupClone(cloneInfo.cloneDir);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
   const check = validateTarget(url || targetUrl, folderPath);
   if (!check.ok) {
     return res.status(400).json({ error: check.error });
@@ -164,6 +315,148 @@ app.post("/api/verify-fix", async (req, res) => {
   }
 });
 
+app.post("/api/repo/analyze", (req, res) => {
+  const { repoUrl, trusted } = req.body || {};
+  if (trusted !== true) {
+    return res.status(400).json({ error: "You must confirm you trust this repository before starting it." });
+  }
+
+  let parsed;
+  try {
+    parsed = parseRepoUrl(repoUrl);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  const jobId = `job_${Date.now()}`;
+  const job = {
+    id: jobId,
+    repoUrl: parsed.cloneUrl,
+    step: "cloning",
+    error: null,
+    reason: null,
+    result: null,
+  };
+  repoJobs.set(jobId, job);
+
+  (async () => {
+    let cloneInfo = null;
+    let runtimeHandle = null;
+    try {
+      cloneInfo = await cloneRepo(parsed);
+      const startMeta = detectStart(cloneInfo.cloneDir);
+      const repoMeta = {
+        url: parsed.isLocal ? parsed.cloneUrl : `https://github.com/${parsed.owner}/${parsed.repo}`,
+        commit: cloneInfo.commit,
+        clonedAt: new Date().toISOString(),
+        startCommand: startMeta.supported ? startMeta.startCommand : null,
+      };
+
+      const runId = `run_${Date.now()}`;
+      const sastResult = runSast(cloneInfo.cloneDir);
+
+      if (!startMeta.supported) {
+        job.step = "auditing";
+        const { auditRun, flowGraph } = buildAuditRun({
+          runId,
+          targetUrl: "http://localhost:0",
+          folderPath: `clones/${path.basename(cloneInfo.cloneDir)}`,
+          resolvedFolder: cloneInfo.cloneDir,
+          sastResult,
+          dastResult: { appBooted: false, checksRun: 0, checksSkipped: 4, endpointsProbed: 0, issues: [] },
+          repo: repoMeta,
+        });
+        job.reason = startMeta.reason;
+        job.result = { auditRun, flowGraph };
+        job.step = "done";
+        return;
+      }
+
+      job.step = "installing";
+      try {
+        await install(cloneInfo.cloneDir);
+      } catch (err) {
+        job.step = "auditing";
+        const { auditRun, flowGraph } = buildAuditRun({
+          runId,
+          targetUrl: "http://localhost:0",
+          folderPath: `clones/${path.basename(cloneInfo.cloneDir)}`,
+          resolvedFolder: cloneInfo.cloneDir,
+          sastResult,
+          dastResult: { appBooted: false, checksRun: 0, checksSkipped: 4, endpointsProbed: 0, issues: [] },
+          repo: repoMeta,
+        });
+        job.reason = `Install failed: ${err.message}`;
+        job.result = { auditRun, flowGraph };
+        job.step = "done";
+        return;
+      }
+
+      job.step = "starting";
+      try {
+        runtimeHandle = await start(cloneInfo.cloneDir);
+      } catch (err) {
+        job.step = "auditing";
+        const { auditRun, flowGraph } = buildAuditRun({
+          runId,
+          targetUrl: "http://localhost:0",
+          folderPath: `clones/${path.basename(cloneInfo.cloneDir)}`,
+          resolvedFolder: cloneInfo.cloneDir,
+          sastResult,
+          dastResult: { appBooted: false, checksRun: 0, checksSkipped: 4, endpointsProbed: 0, issues: [] },
+          repo: repoMeta,
+        });
+        job.reason = `App did not boot: ${err.message}`;
+        job.result = { auditRun, flowGraph };
+        job.step = "done";
+        return;
+      }
+
+      job.step = "auditing";
+      const dastResult = await runDast(runtimeHandle.url, runId);
+      const { auditRun, flowGraph } = buildAuditRun({
+        runId,
+        targetUrl: runtimeHandle.url,
+        folderPath: `clones/${path.basename(cloneInfo.cloneDir)}`,
+        resolvedFolder: cloneInfo.cloneDir,
+        sastResult,
+        dastResult,
+        repo: repoMeta,
+      });
+      appendHistory(auditRun);
+      job.result = { auditRun, flowGraph };
+      job.step = "stopping";
+    } catch (err) {
+      job.step = "failed";
+      job.error = err.message || "Repository analysis failed.";
+    } finally {
+      if (runtimeHandle) {
+        await runtimeHandle.stop().catch(() => {});
+      }
+      if (cloneInfo?.cloneDir) {
+        try {
+          cleanupClone(cloneInfo.cloneDir);
+        } catch {
+          // ignore
+        }
+      }
+      if (job.step === "stopping") {
+        job.step = "done";
+      }
+    }
+  })();
+
+  return res.json({ jobId });
+});
+
+app.get("/api/repo/status/:id", (req, res) => {
+  const job = repoJobs.get(req.params.id);
+  if (!job) {
+    return res.status(404).json({ error: "Job not found." });
+  }
+  return res.json(job);
+});
+
 app.post("/api/audit", async (req, res) => {
   const body = req.body || {};
   const targetUrl = body.targetUrl || body.url;
@@ -178,37 +471,14 @@ app.post("/api/audit", async (req, res) => {
     const sastResult = runSast(validation.resolvedFolder);
     const dastResult = await runDast(validation.targetUrl, runId);
 
-    const combinedIssues = mergeIssues(sastResult.issues, dastResult.issues).map((issue, idx) => ({
-      id: `iss_${String(idx + 1).padStart(3, "0")}`,
-      ...issue,
-    }));
-
-    const flowGraph = buildFlowGraph(validation.resolvedFolder, combinedIssues);
-    const mappedIssues = combinedIssues.map((iss) => {
-      const matchedNode = flowGraph.nodes.find((n) => n.issueIds.includes(iss.id));
-      return matchedNode ? { ...iss, graphNodeId: matchedNode.id } : iss;
-    });
-
-    const totalChecksRun = sastResult.checksRun + dastResult.checksRun;
-    const { releaseGate, summary } = computeSummaryAndGate(mappedIssues, totalChecksRun);
-
-    const auditRun = {
+    const { auditRun } = buildAuditRun({
       runId,
-      timestamp: new Date().toISOString(),
       targetUrl: validation.targetUrl,
       folderPath,
-      releaseGate,
-      coverage: {
-        appBooted: dastResult.appBooted,
-        filesScanned: sastResult.filesScanned,
-        checksRun: totalChecksRun,
-        checksSkipped: dastResult.checksSkipped,
-        endpointsProbed: dastResult.endpointsProbed,
-        notChecked: ["login/session flows", "business-logic flaws"],
-      },
-      summary,
-      issues: mappedIssues,
-    };
+      resolvedFolder: validation.resolvedFolder,
+      sastResult,
+      dastResult,
+    });
 
     appendHistory(auditRun);
     return res.json(auditRun);

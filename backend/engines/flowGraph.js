@@ -377,13 +377,38 @@ function buildFlowGraph(folderPath, issues = []) {
             return;
           }
 
-          // Dynamic / unresolved call (e.g., rule(89.0))
+          // Dynamic / unresolved call (e.g., rule(89.0) or exporters[format](notes))
           if (node.callee.type === "Identifier" && dynamicVars.has(node.callee.name)) {
             const extId = `ext:dynamic:${node.callee.name}`;
             addNode({
               id: extId,
               kind: "external",
               label: `${node.callee.name}() [dynamic]`,
+              file: file.rel,
+              line,
+            });
+            addEdge(callerId, extId, "calls", false);
+          } else if (
+            (node.callee.type === "MemberExpression" && node.callee.computed) ||
+            (node.callee.type === "LogicalExpression" &&
+              ((node.callee.left?.type === "MemberExpression" && node.callee.left.computed) ||
+                (node.callee.right?.type === "MemberExpression" && node.callee.right.computed)))
+          ) {
+            const mem =
+              node.callee.type === "MemberExpression"
+                ? node.callee
+                : node.callee.left?.type === "MemberExpression" && node.callee.left.computed
+                ? node.callee.left
+                : node.callee.right;
+            const objName = getCalleeName(mem.object) || "dynamic";
+            const propName =
+              mem.property.type === "Identifier" ? mem.property.name : "expr";
+            const dynLabel = `${objName}[${propName}]`;
+            const extId = `ext:dynamic:${dynLabel}`;
+            addNode({
+              id: extId,
+              kind: "external",
+              label: `${dynLabel}() [dynamic]`,
               file: file.rel,
               line,
             });

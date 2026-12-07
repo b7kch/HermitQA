@@ -69,7 +69,9 @@ function killProcessTree(child) {
   return new Promise((resolve) => {
     if (!child || !child.pid) return resolve();
     if (IS_WIN) {
-      execFile("taskkill", ["/F", "/T", "/PID", String(child.pid)], () => resolve());
+      execFile("taskkill", ["/F", "/T", "/PID", String(child.pid)], () => {
+        setTimeout(resolve, 300);
+      });
     } else {
       try {
         process.kill(-child.pid, "SIGTERM");

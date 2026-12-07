@@ -1,0 +1,29 @@
+{
+  "repo": "hermitqa-mock-notes",
+  "note": "Curated patches for this benchmark repo. Each edit is an exact find/replace; 'find' must appear exactly once in the file.",
+  "patches": [
+    { "id": "P1_SECRET", "issueType": "HARDCODED_KEY", "file": "config.js",
+      "find": "const API_KEY = 'sk-mock-notes-0123456789abcdef';",
+      "replace": "const API_KEY = process.env.NOTES_API_KEY || '';" },
+    { "id": "P2_HEADERS", "issueType": "MISSING_HEADERS_CORS", "file": "server.js",
+      "find": "  res.setHeader('Access-Control-Allow-Origin', '*');\n  next();",
+      "replace": "  res.setHeader('Access-Control-Allow-Origin', 'http://localhost:' + PORT);\n  res.setHeader('Content-Security-Policy', \"default-src 'self'\");\n  res.setHeader('X-Frame-Options', 'DENY');\n  next();" },
+    { "id": "P3_CRASH", "issueType": "API_500", "file": "server.js",
+      "find": "app.post('/api/notes', (req, res) => {\n",
+      "replace": "app.post('/api/notes', (req, res) => {\n  if (!req.body || typeof req.body.title !== 'string' || !req.body.title.trim()) {\n    return res.status(400).json({ error: 'Title is required' });\n  }\n" },
+    { "id": "P4_XSS", "issueType": "XSS", "file": "public/app.js",
+      "find": "    li.innerHTML = '<strong>' + n.title + '</strong> <em>' + n.tag + '</em><p>' + n.body + '</p>';\n",
+      "replace": "    const strong = document.createElement('strong');\n    strong.textContent = n.title;\n    const em = document.createElement('em');\n    em.textContent = ' ' + n.tag;\n    const p = document.createElement('p');\n    p.textContent = n.body;\n    li.append(strong, em, p);\n" },
+    { "id": "P5_OVERFLOW", "issueType": "MOBILE_OVERFLOW", "file": "public/style.css",
+      "find": "  min-width: 520px;\n",
+      "replace": "  max-width: 100%;\n  flex-wrap: wrap;\n" }
+  ],
+  "optional": [
+    { "id": "P6_EVAL", "issueType": "UNSAFE_EVAL_FALSE_ALARM", "file": "config.js",
+      "find": "const DEFAULT_TAGS = eval('[\"general\",\"study\",\"ideas\"]');",
+      "replace": "const DEFAULT_TAGS = ['general', 'study', 'ideas'];" }
+  ],
+  "badPatchForDemo": { "id": "BAD_ALWAYS_400", "file": "server.js",
+    "find": "app.post('/api/notes', (req, res) => {\n",
+    "replace": "app.post('/api/notes', (req, res) => {\n  return res.status(400).json({ error: 'Rejected' });\n" }
+}

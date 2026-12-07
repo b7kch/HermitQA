@@ -149,7 +149,7 @@ function cleanupClone(dir) {
     throw new Error(`Refusing cleanup: "${dir}" is outside ${CLONES_ROOT}.`);
   }
   if (fs.existsSync(resolved)) {
-    fs.rmSync(resolved, { recursive: true, force: true });
+    fs.rmSync(resolved, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   return true;
 }

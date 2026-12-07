@@ -1,0 +1,4 @@
+{
+  "hermitqa-mock-notes": "mock-notes.patches.json",
+  "local/hermitqa-mock-notes": "mock-notes.patches.json"
+}

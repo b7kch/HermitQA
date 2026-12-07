@@ -202,7 +202,25 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
       const id = (await input.getAttribute("id")) || (await input.getAttribute("name")) || `input[${i}]`;
       await input.fill(XSS_CANARY);
       await page.waitForTimeout(250);
-      const hit = await page.evaluate(() => window.__XSS_HIT === true);
+      let hit = await page.evaluate(() => window.__XSS_HIT === true);
+      if (!hit) {
+        const enclosingForm = input.locator("xpath=ancestor::form").first();
+        if ((await enclosingForm.count()) > 0) {
+          const siblingInputs = enclosingForm.locator('input[type="text"], input:not([type]), textarea');
+          const sibCount = await siblingInputs.count();
+          for (let k = 0; k < sibCount; k += 1) {
+            const sib = siblingInputs.nth(k);
+            const val = await sib.inputValue().catch(() => "");
+            if (!val) await sib.fill("test");
+          }
+          const submitBtn = enclosingForm.locator('button[type="submit"], input[type="submit"]').first();
+          if ((await submitBtn.count()) > 0) {
+            await submitBtn.click();
+            await page.waitForTimeout(350);
+            hit = await page.evaluate(() => window.__XSS_HIT === true);
+          }
+        }
+      }
       if (hit) {
         xssTriggeredTarget = `#${id}`;
         break;
