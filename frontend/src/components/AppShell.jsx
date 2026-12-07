@@ -82,7 +82,7 @@ export default function AppShell({
           auditRun={auditRun}
         />
 
-        <main className="flex-1 min-w-0 w-full max-w-7xl px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg text-left">
+        <main className="flex-1 min-w-0 w-full px-gutter-lg py-gutter-lg flex flex-col gap-gutter-lg text-left">
           {children}
         </main>
       </div>
