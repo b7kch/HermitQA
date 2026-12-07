@@ -353,17 +353,19 @@ export default function App() {
           ≡
         </button>
 
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3.5 min-w-0">
           <img
             src="./brand/hermitqa-icon.png"
             alt="HermitQA wizard"
-            className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 object-contain"
+            className="h-11 w-11 sm:h-14 sm:w-14 shrink-0 object-contain"
           />
-          <div className="flex flex-col text-left">
-            <span className="text-base sm:text-xl font-bold tracking-tight" style={{ color: "var(--text-1)" }}>
-              HermitQA
-            </span>
-            <span className="text-xs hidden sm:block" style={{ color: "var(--text-2)" }}>
+          <div className="flex flex-col items-start gap-1 text-left min-w-0">
+            <img
+              src="./brand/hermitqa-wordmark.png"
+              alt="HermitQA"
+              className="h-6 sm:h-8 w-auto object-contain"
+            />
+            <span className="text-xs sm:text-sm font-medium" style={{ color: "#d8cef0" }}>
               Deterministic QA and security checks
             </span>
           </div>
