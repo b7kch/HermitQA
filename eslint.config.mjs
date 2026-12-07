@@ -9,7 +9,7 @@ export default [
     ],
   },
   {
-    files: ["backend/**/*.js", "scripts/**/*.js"],
+    files: ["backend/**/*.js", "scripts/**/*.js", "mcp/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "commonjs",

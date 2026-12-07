@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "HermitQA root package for Vercel serverless deployment",
+  "bin": {
+    "hermitqa-mcp": "mcp/server.js"
+  },
   "scripts": {
     "start": "node backend/server.js",
+    "mcp": "node mcp/server.js",
     "demo": "node demo-app/server.js",
     "demo:fixed": "node demo-app-fixed/server.js",
     "audit": "node backend/server.js",
@@ -12,7 +16,7 @@
     "record:repo": "node scripts/record-repo.js",
     "test:clone-safety": "node scripts/test-clone-safety.js",
     "build": "npm --prefix frontend run build",
-    "lint": "eslint backend scripts frontend/src",
+    "lint": "eslint backend scripts mcp frontend/src",
     "format": "prettier --write \"backend/**/*.js\" \"frontend/src/**/*.{js,jsx}\" \"scripts/*.js\"",
     "bench": "node scripts/bench.js",
     "test": "node --test backend/test/*.test.js"
