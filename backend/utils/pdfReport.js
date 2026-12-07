@@ -478,4 +478,4 @@ async function generatePdfReport({ auditRun, flowGraph, verification, graphImage
   }
 }
 
-module.exports = { generatePdfReport, buildHermitBriefing };
+module.exports = { generatePdfReport, buildHermitBriefing, buildReportHtml };

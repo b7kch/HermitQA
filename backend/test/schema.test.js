@@ -41,3 +41,37 @@ test("recorded run-001.json and flawed-repo/run.json match AuditRun contract", (
   assert.equal(flawed.releaseGate, "DO NOT SHIP");
   assert.ok(flawed.repo && flawed.repo.commit);
 });
+
+test("buildReportHtml escapes untrusted HTML/script in finding titles and evidence", () => {
+  const { buildReportHtml } = require("../utils/pdfReport");
+  const html = buildReportHtml({
+    auditRun: {
+      runId: "run_xss_test",
+      timestamp: "2026-12-07T00:00:00.000Z",
+      targetUrl: "http://localhost:4000",
+      folderPath: "demo-app",
+      releaseGate: "DO NOT SHIP",
+      coverage: { appBooted: true, filesScanned: 1, checksRun: 1, checksSkipped: 0, endpointsProbed: 0, notChecked: [] },
+      summary: { critical: 1, high: 0, medium: 0, passRate: 0 },
+      issues: [
+        {
+          id: "iss_xss",
+          engine: "SAST",
+          issueType: "DOM_XSS",
+          severity: "CRITICAL",
+          owasp: "OWASP A03:2025",
+          title: "<script>alert(1)</script>",
+          target: "public/app.js:1",
+          evidence: "<img src=x onerror=alert(1)>",
+          evidenceType: "PATTERN_MATCH",
+          reproduce: "curl http://127.0.0.1:4000/?q=<script>alert(1)</script>",
+        },
+      ],
+    },
+    flowGraph: { nodes: [], edges: [] },
+    verification: null,
+  });
+  assert.ok(!html.includes("<script>alert(1)</script>"));
+  assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+  assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
+});

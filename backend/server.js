@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { validateTarget, validateFolder, validateUrl } = require("./utils/guard");
@@ -73,6 +74,13 @@ app.use((req, res, next) => {
   next();
 });
 app.use("/api", apiRateLimit);
+app.use("/api", (req, res, next) => {
+  if (process.env.VERCEL) {
+    return res.status(403).json({ error: "Live audits are disabled on the hosted demo. Run HermitQA locally." });
+  }
+  return next();
+});
+app.use("/api/export-pdf", express.json({ limit: "2mb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/screenshots", express.static(path.join(__dirname, "screenshots")));
@@ -375,7 +383,7 @@ app.post("/api/repo/analyze", (req, res) => {
     return res.status(400).json({ error: err.message });
   }
 
-  const jobId = `job_${Date.now()}`;
+  const jobId = `job_${crypto.randomUUID()}`;
   const job = {
     id: jobId,
     repoUrl: parsed.cloneUrl,
@@ -490,6 +498,10 @@ app.post("/api/repo/analyze", (req, res) => {
       if (job.step === "stopping") {
         job.step = "done";
       }
+      const cleanupTimer = setTimeout(() => {
+        repoJobs.delete(jobId);
+      }, 30 * 60 * 1000);
+      if (typeof cleanupTimer.unref === "function") cleanupTimer.unref();
     }
   })();
 
@@ -520,13 +532,13 @@ app.post("/api/audit", async (req, res) => {
     const [sastTimed, graphTimed] = await Promise.all([
       Promise.resolve().then(() => {
         const t0 = Date.now();
-        const res = runSast(validation.resolvedFolder);
-        return { res, ms: Date.now() - t0 };
+        const sastRes = runSast(validation.resolvedFolder);
+        return { res: sastRes, ms: Date.now() - t0 };
       }),
       Promise.resolve().then(() => {
         const t0 = Date.now();
-        const res = buildFlowGraph(validation.resolvedFolder, []);
-        return { res, ms: Date.now() - t0 };
+        const graphRes = buildFlowGraph(validation.resolvedFolder, []);
+        return { res: graphRes, ms: Date.now() - t0 };
       }),
     ]);
 
@@ -557,7 +569,7 @@ app.post("/api/audit", async (req, res) => {
   }
 });
 
-app.post("/api/export-pdf", express.json({ limit: "2mb" }), async (req, res) => {
+app.post("/api/export-pdf", async (req, res) => {
   try {
     const { auditRun, flowGraph, verification, graphImageBase64 } = req.body || {};
     if (!auditRun || typeof auditRun !== "object") {
@@ -580,7 +592,7 @@ app.post("/api/export-pdf", express.json({ limit: "2mb" }), async (req, res) => 
   }
 });
 
-if (!process.env.VERCEL) {
+if (require.main === module && !process.env.VERCEL) {
   app.listen(PORT, "127.0.0.1", () => {
     console.log(`HermitQA backend listening on http://127.0.0.1:${PORT}`);
   });
