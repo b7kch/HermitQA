@@ -1,5 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
 const path = require("path");
 
 const { validateTarget, validateFolder, validateUrl } = require("../utils/guard");
@@ -44,4 +46,25 @@ test("parseRepoUrl accepts valid GitHub URLs and rejects unsafe schemes/credenti
 test("cleanupClone refuses paths outside clones/", () => {
   assert.throws(() => cleanupClone("/tmp"));
   assert.throws(() => cleanupClone(path.resolve(__dirname, "..")));
+});
+
+test("HERMITQA_WORKSPACE override enforces custom root, accepts inside path, and rejects outside/traversal", () => {
+  const prev = process.env.HERMITQA_WORKSPACE;
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "hermitqa-ws-"));
+  const insideDir = path.join(tmpRoot, "my-app");
+  fs.mkdirSync(insideDir, { recursive: true });
+  try {
+    process.env.HERMITQA_WORKSPACE = tmpRoot;
+    assert.equal(validateFolder("my-app").ok, true);
+    assert.equal(validateFolder(insideDir).ok, true);
+    assert.equal(validateFolder("../outside").ok, false);
+    assert.equal(validateFolder(path.resolve(__dirname, "..", "..", "demo-app")).ok, false);
+  } finally {
+    if (prev === undefined) {
+      delete process.env.HERMITQA_WORKSPACE;
+    } else {
+      process.env.HERMITQA_WORKSPACE = prev;
+    }
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 });

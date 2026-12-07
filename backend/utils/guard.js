@@ -1,37 +1,64 @@
 const fs = require("fs");
 const path = require("path");
 
-const WORKSPACE_ROOT = path.resolve(__dirname, "..", "..");
+const DEFAULT_WORKSPACE_ROOT = path.resolve(__dirname, "..", "..");
 const BACKEND_DIR = path.resolve(__dirname, "..");
 
 const ALLOWED_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+function getWorkspaceRoot() {
+  const override = process.env.HERMITQA_WORKSPACE;
+  if (override && typeof override === "string" && override.trim()) {
+    const resolved = path.resolve(override.trim());
+    try {
+      return fs.realpathSync(resolved);
+    } catch {
+      return resolved;
+    }
+  }
+  try {
+    return fs.realpathSync(DEFAULT_WORKSPACE_ROOT);
+  } catch {
+    return DEFAULT_WORKSPACE_ROOT;
+  }
+}
+
+function isInsideRoot(root, target) {
+  const relative = path.relative(root, target);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
 
 function validateFolder(folderPath) {
   if (!folderPath || typeof folderPath !== "string") {
     return { ok: false, error: "folderPath is required." };
   }
 
+  const workspaceRoot = getWorkspaceRoot();
   const trimmed = folderPath.trim();
-  const candidates = [
-    path.resolve(BACKEND_DIR, trimmed),
-    path.resolve(WORKSPACE_ROOT, trimmed),
-  ];
+  const candidates =
+    workspaceRoot === DEFAULT_WORKSPACE_ROOT || workspaceRoot === fs.realpathSync(DEFAULT_WORKSPACE_ROOT)
+      ? [path.resolve(BACKEND_DIR, trimmed), path.resolve(workspaceRoot, trimmed)]
+      : [path.resolve(workspaceRoot, trimmed)];
 
   let resolvedFolder = null;
   for (const candidate of candidates) {
-    const relative = path.relative(WORKSPACE_ROOT, candidate);
-    const insideWorkspace =
-      relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
-    if (insideWorkspace && fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
-      resolvedFolder = candidate;
+    if (!isInsideRoot(workspaceRoot, candidate)) continue;
+    if (!fs.existsSync(candidate) || !fs.statSync(candidate).isDirectory()) continue;
+    let realCandidate;
+    try {
+      realCandidate = fs.realpathSync(candidate);
+    } catch {
+      continue;
+    }
+    if (isInsideRoot(workspaceRoot, realCandidate)) {
+      resolvedFolder = realCandidate;
       break;
     }
   }
 
   if (!resolvedFolder) {
     const primary = candidates[0];
-    const relative = path.relative(WORKSPACE_ROOT, primary);
-    if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) {
+    if (!isInsideRoot(workspaceRoot, primary)) {
       return {
         ok: false,
         error: `Target guard blocked "${folderPath}". Folder must resolve inside the workspace root.`,
@@ -90,8 +117,9 @@ function validateTarget(targetUrl, folderPath) {
 }
 
 module.exports = {
-  WORKSPACE_ROOT,
+  WORKSPACE_ROOT: DEFAULT_WORKSPACE_ROOT,
   BACKEND_DIR,
+  getWorkspaceRoot,
   validateUrl,
   validateFolder,
   validateTarget,
