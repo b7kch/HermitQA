@@ -1,6 +1,6 @@
 # HermitQA
 
-<img src="frontend/public/brand/hermitqa-logo.png" alt="HermitQA" width="180" />
+<img src="frontend/public/brand/hermitqa-logo.png" alt="HermitQA" width="320" />
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-hermit--qa.vercel.app-8B5CF6?style=flat-square)](https://hermit-qa.vercel.app)
 [![Benchmark Repo](https://img.shields.io/badge/Benchmark-HermitQA--flawed__repo-10B981?style=flat-square)](https://github.com/b7kch/HermitQA-flawed_repo)
