@@ -75,6 +75,13 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
         issueType: "MISSING_SECURITY_HEADERS",
         severity: "HIGH",
         owasp: "OWASP A02:2025",
+        cwe:
+          headers["access-control-allow-origin"] === "*" &&
+          (!headers["content-security-policy"] || !headers["x-frame-options"])
+            ? "CWE-693, CWE-942"
+            : headers["access-control-allow-origin"] === "*"
+            ? "CWE-942"
+            : "CWE-693",
         title: "Missing security headers and/or wildcard CORS",
         target: targetUrl,
         evidence: `Detected ${headerProblems.join(", ")} on ${targetUrl}.`,
@@ -168,6 +175,7 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
         issueType: "API_500",
         severity: "CRITICAL",
         owasp: "OWASP A10:2025",
+        cwe: "CWE-209",
         title: `POST ${endpointPath} returns ${firstErr.status} on empty input`,
         target: endpointPath,
         evidence: hasStack
@@ -237,6 +245,7 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
         issueType: "DOM_XSS",
         severity: "CRITICAL",
         owasp: "OWASP A05:2025",
+        cwe: "CWE-79",
         title: `Live DOM XSS in ${xssTriggeredTarget} input`,
         target: xssTriggeredTarget,
         evidence: `Injected canary payload ${XSS_CANARY} into ${xssTriggeredTarget} and verified window.__XSS_HIT === true.`,
@@ -270,6 +279,7 @@ async function runDast(targetUrl, runId = `run_${Date.now()}`) {
         issueType: "MOBILE_OVERFLOW",
         severity: "HIGH",
         owasp: "UI/UX (Mobile)",
+        cwe: "CWE-1043",
         title: "Horizontal overflow on 375x812 mobile viewport",
         target: "375x812 viewport",
         evidence: `document.documentElement.scrollWidth (${dims.scrollWidth}px) > window.innerWidth (${dims.innerWidth}px).`,

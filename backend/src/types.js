@@ -10,6 +10,7 @@
  * @property {string} issueType
  * @property {Severity} severity
  * @property {string} owasp
+ * @property {string} cwe
  * @property {string} title
  * @property {string} target
  * @property {string} evidence

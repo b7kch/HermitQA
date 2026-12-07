@@ -12,8 +12,8 @@ const SECRET_PATTERNS = [
 ];
 
 const UNSAFE_PATTERNS = [
-  { name: "eval(", regex: /\beval\s*\(/, snippet: "Avoid eval(); use JSON.parse or a safe parser." },
-  { name: "innerHTML =", regex: /\.innerHTML\s*=/, snippet: "element.textContent = value;" },
+  { name: "eval(", regex: /\beval\s*\(/, cwe: "CWE-95", snippet: "Avoid eval(); use JSON.parse or a safe parser." },
+  { name: "innerHTML =", regex: /\.innerHTML\s*=/, cwe: "CWE-79", snippet: "element.textContent = value;" },
 ];
 
 function collectFiles(rootDir) {
@@ -64,6 +64,7 @@ function runSast(folderPath) {
         issueType: "EXPOSED_ENV",
         severity: "HIGH",
         owasp: "OWASP A02:2025",
+        cwe: "CWE-538",
         title: `Exposed environment file: ${relPath}`,
         target: relPath,
         evidence: `Found ${baseName} inside target folder.`,
@@ -89,6 +90,7 @@ function runSast(folderPath) {
         issueType: "BAD_FILENAME",
         severity: "MEDIUM",
         owasp: "OWASP A02:2025",
+        cwe: "CWE-538",
         title: `Suspicious or messy filename: ${relPath}`,
         target: relPath,
         evidence: `Filename "${baseName}" matches backup/whitespace/OS metadata pattern.`,
@@ -122,6 +124,7 @@ function runSast(folderPath) {
           issueType: "SYNTAX_ERROR",
           severity: "HIGH",
           owasp: "OWASP A10:2025",
+          cwe: "CWE-20",
           title: `JSON syntax error in ${relPath}`,
           target: relPath,
           evidence: err.message,
@@ -148,6 +151,7 @@ function runSast(folderPath) {
           issueType: "SYNTAX_ERROR",
           severity: "HIGH",
           owasp: "OWASP A10:2025",
+          cwe: "CWE-20",
           title: `JavaScript syntax error in ${relPath}`,
           target: relPath,
           evidence: err.message,
@@ -179,6 +183,7 @@ function runSast(folderPath) {
             issueType: "HARDCODED_SECRET",
             severity: "CRITICAL",
             owasp: "OWASP A04:2025",
+            cwe: "CWE-798",
             title: `Hardcoded ${pattern.name} in ${relPath}:${i + 1}`,
             target: `${relPath}:${i + 1}`,
             evidence: `Matched secret prefix (${masked}) on line ${i + 1}.`,
@@ -209,6 +214,7 @@ function runSast(folderPath) {
             issueType: "UNSAFE_PATTERN",
             severity: "HIGH",
             owasp: "OWASP A05:2025",
+            cwe: unsafe.cwe,
             title: `Unsafe "${unsafe.name}" pattern in ${relPath}:${i + 1}`,
             target: `${relPath}:${i + 1}`,
             evidence: `Line ${i + 1}: ${line.trim()}`,
