@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import Sidebar from "./components/Sidebar";
+import AppShell from "./components/AppShell";
 import DemoBanner from "./components/DemoBanner";
 import GitHubAuditBar from "./components/GitHubAuditBar";
 import AuditBar from "./components/AuditBar";
@@ -339,108 +339,40 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col">
-      {/* Persistent Top-Left Header Bar */}
-      <header
-        className="w-full px-4 py-4 sm:px-6 sm:py-5 flex items-center justify-start gap-3.5 sm:gap-4"
-        style={{ backgroundColor: "rgba(9, 9, 11, 0.9)" }}
+    <>
+      <AppShell
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        onCloseSidebar={() => setSidebarOpen(false)}
+        activeView={activeView}
+        onSelectView={setActiveView}
+        onJumpSection={handleJumpSection}
+        isDemoMode={IS_DEMO_MODE}
+        demoTarget={demoTarget}
+        onSelectDemoTarget={loadDemoTarget}
+        auditRun={auditRun}
+        activeTargetLabel={activeTargetLabel}
       >
-        <button
-          type="button"
-          onClick={() => setSidebarOpen((o) => !o)}
-          aria-label="Toggle sidebar"
-          aria-expanded={sidebarOpen}
-          className="btn-ghost px-3 py-2 text-base font-mono shrink-0"
-        >
-          ≡
-        </button>
-
-        <div className="flex items-center gap-3.5 min-w-0">
-          <img
-            src="./brand/hermitqa-icon.png"
-            alt="HermitQA wizard"
-            className="h-11 w-11 sm:h-14 sm:w-14 shrink-0 object-contain"
-          />
-          <div className="flex flex-col items-start gap-1 text-left min-w-0">
-            <img
-              src="./brand/hermitqa-wordmark.png"
-              alt="HermitQA"
-              className="h-6 sm:h-8 w-auto object-contain"
-            />
-            <span className="text-xs sm:text-sm font-medium" style={{ color: "#d8cef0" }}>
-              Deterministic QA and security checks
-            </span>
-          </div>
+        <div className="sr-only" aria-live="polite">
+          {loading
+            ? "Running HermitQA audit..."
+            : auditRun
+            ? `Audit complete: ${auditRun.releaseGate}, ${auditRun.issues?.length ?? 0} findings.`
+            : ""}
         </div>
-
-        <div className="ml-auto flex items-center gap-2.5 shrink-0">
-          <span
-            className="hidden md:inline-flex items-center rounded-md px-3 py-1.5 text-xs font-mono"
-            style={{
-              backgroundColor: "var(--bg-1)",
-              border: "1px solid #27272A",
-              color: "var(--text-2)",
-            }}
-          >
-            {activeTargetLabel}
-          </span>
-          <span
-            className="inline-flex items-center rounded px-2.5 py-1 text-xs font-bold uppercase tracking-wider"
-            style={
-              IS_DEMO_MODE
-                ? {
-                    color: "var(--med)",
-                    backgroundColor: "var(--med-bg)",
-                    border: "1px solid rgba(245, 197, 66, 0.4)",
-                  }
-                : {
-                    color: "var(--ok)",
-                    backgroundColor: "var(--ok-bg)",
-                    border: "1px solid rgba(52, 211, 153, 0.4)",
-                  }
-            }
-          >
-            {IS_DEMO_MODE ? "DEMO" : "LIVE"}
-          </span>
-        </div>
-      </header>
-      <div className="header-line w-full" />
-
-      {/* Body: Hideable Left Sidebar + Main Canvas */}
-      <div className="flex flex-1 min-h-0 w-full">
-        <Sidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          activeView={activeView}
-          onSelectView={setActiveView}
-          onJumpSection={handleJumpSection}
-          isDemoMode={IS_DEMO_MODE}
-          demoTarget={demoTarget}
-          onSelectDemoTarget={loadDemoTarget}
-          auditRun={auditRun}
-        />
-
-        <main className="flex-1 min-w-0 p-4 sm:p-6 flex flex-col gap-5 text-left">
-          <div className="sr-only" aria-live="polite">
-            {loading
-              ? "Running HermitQA audit..."
-              : auditRun
-              ? `Audit complete: ${auditRun.releaseGate}, ${auditRun.issues?.length ?? 0} findings.`
-              : ""}
+        {warning && (
+          <div role="status" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--high)" }}>
+            {warning}
           </div>
-          {warning && (
-            <div role="status" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--high)" }}>
-              {warning}
-            </div>
-          )}
+        )}
 
-          {error && (
-            <div role="alert" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--crit)" }}>
-              {error}
-            </div>
-          )}
+        {error && (
+          <div role="alert" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--crit)" }}>
+            {error}
+          </div>
+        )}
 
-          {activeView === "main" ? (
+        {activeView === "main" ? (
             <div className="flex flex-col gap-5 text-left">
               {IS_DEMO_MODE && (
                 <DemoBanner
@@ -555,8 +487,7 @@ export default function App() {
               onBackToMain={() => setActiveView("main")}
             />
           )}
-        </main>
-      </div>
+      </AppShell>
 
       <FindingDrawer
         issue={selectedIssue}
@@ -568,7 +499,7 @@ export default function App() {
         onRunLiveVerify={runLiveVerify}
         onClose={() => setSelectedIssue(null)}
       />
-    </div>
+    </>
   );
 }
 
