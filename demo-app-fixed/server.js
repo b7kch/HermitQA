@@ -105,6 +105,6 @@ app.post("/api/checkout", (req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`QuickCart demo-app-fixed listening on http://localhost:${PORT}`);
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`QuickCart demo-app-fixed listening on http://127.0.0.1:${PORT}`);
 });

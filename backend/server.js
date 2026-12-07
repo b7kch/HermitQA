@@ -33,15 +33,46 @@ const PORT = 5000;
 const DATA_DIR = path.join(__dirname, "data");
 const HISTORY_FILE = path.join(DATA_DIR, "history.json");
 
+const ALLOWED_ORIGINS = new Set([
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+]);
+
+const rateMap = new Map();
+function apiRateLimit(req, res, next) {
+  const key = req.ip || "127.0.0.1";
+  const now = Date.now();
+  const windowMs = 60000;
+  const entry = rateMap.get(key) || { count: 0, resetAt: now + windowMs };
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + windowMs;
+  }
+  entry.count += 1;
+  rateMap.set(key, entry);
+  if (entry.count > 120) {
+    return res.status(429).json({ error: "Rate limit exceeded. Try again shortly." });
+  }
+  return next();
+}
+
 const app = express();
 app.use((req, res, next) => {
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  const origin = req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+  }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
-app.use(express.json());
+app.use("/api", apiRateLimit);
+app.use(express.json({ limit: "100kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/screenshots", express.static(path.join(__dirname, "screenshots")));
 
@@ -478,8 +509,8 @@ app.post("/api/audit", async (req, res) => {
 });
 
 if (!process.env.VERCEL) {
-  app.listen(PORT, () => {
-    console.log(`HermitQA backend listening on http://localhost:${PORT}`);
+  app.listen(PORT, "127.0.0.1", () => {
+    console.log(`HermitQA backend listening on http://127.0.0.1:${PORT}`);
   });
 }
 
