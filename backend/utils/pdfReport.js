@@ -84,6 +84,137 @@ function buildHermitBriefing(auditRun, flowGraph, verification) {
   );
 }
 
+function truncateSvgText(str, maxLen = 24) {
+  const s = String(str ?? "");
+  return s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+}
+
+function getGraphColumnIndex(node) {
+  if (node.isClient || String(node.id || "").startsWith("client:") || String(node.file || "").startsWith("public/")) {
+    return 0;
+  }
+  if (node.kind === "route") return 1;
+  if (node.kind === "app" || node.kind === "function") return 2;
+  return 3;
+}
+
+function buildFlowGraphSvg(flowGraph) {
+  const allNodes = flowGraph?.nodes || [];
+  const allEdges = flowGraph?.edges || [];
+  if (allNodes.length === 0) {
+    return `<div style="padding:12px 14px;border-radius:6px;background:#141419;border:1px solid #27272a;color:#a1a1aa;font-size:10px;">
+      No JavaScript AST nodes extracted for this target.
+    </div>`;
+  }
+
+  const maxNodes = 32;
+  const nodes = allNodes.slice(0, maxNodes);
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const cols = [[], [], [], []];
+  for (const n of nodes) {
+    cols[getGraphColumnIndex(n)].push(n);
+  }
+
+  const colX = [16, 210, 404, 598];
+  const nodeW = 166;
+  const nodeH = 44;
+  const rowGap = 14;
+  const topPad = 30;
+  const posById = new Map();
+
+  let maxRows = 1;
+  cols.forEach((colNodes, cIdx) => {
+    colNodes.sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    if (colNodes.length > maxRows) maxRows = colNodes.length;
+    colNodes.forEach((n, rIdx) => {
+      posById.set(n.id, {
+        x: colX[cIdx],
+        y: topPad + rIdx * (nodeH + rowGap),
+        node: n,
+      });
+    });
+  });
+
+  const svgW = 780;
+  const svgH = Math.max(150, topPad + maxRows * (nodeH + rowGap) + 14);
+  const colHeaders = ["CLIENT / PUBLIC", "ROUTES", "FUNCTIONS / APP", "FILES"];
+
+  const headerEls = colHeaders
+    .map(
+      (label, i) =>
+        `<text x="${colX[i]}" y="18" fill="#a1a1aa" font-family="Consolas,monospace" font-size="9" font-weight="700">${escapeHtml(
+          label
+        )}</text>`
+    )
+    .join("");
+
+  const edgeEls = allEdges
+    .filter((e) => nodeIds.has(e.from) && nodeIds.has(e.to))
+    .map((e) => {
+      const a = posById.get(e.from);
+      const b = posById.get(e.to);
+      if (!a || !b) return "";
+      const x1 = a.x + nodeW;
+      const y1 = a.y + nodeH / 2;
+      const x2 = b.x;
+      const y2 = b.y + nodeH / 2;
+      const stroke = e.unresolved ? "#f59e0b" : "#8b5cf6";
+      const dash = e.unresolved ? 'stroke-dasharray="5,4"' : "";
+      return `<path d="M ${x1} ${y1} C ${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2} ${y2}" fill="none" stroke="${stroke}" stroke-width="1.5" ${dash} marker-end="url(#arrow-${
+        e.unresolved ? "warn" : "norm"
+      })" />`;
+    })
+    .join("");
+
+  const nodeEls = Array.from(posById.values())
+    .map(({ x, y, node }) => {
+      const isFinding = node.status === "finding" || node.status === "crash" || (node.issueIds && node.issueIds.length > 0);
+      const stroke = isFinding ? "#ef4444" : "#3f3f46";
+      const badge =
+        node.issueIds && node.issueIds.length > 0
+          ? `<text x="${x + nodeW - 6}" y="${y + 13}" text-anchor="end" fill="#f87171" font-family="Consolas,monospace" font-size="8" font-weight="700">${
+              node.issueIds.length
+            } issue${node.issueIds.length > 1 ? "s" : ""}</text>`
+          : "";
+      return `<g>
+        <rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="6" fill="#141419" stroke="${stroke}" stroke-width="1.2" />
+        <text x="${x + 8}" y="${y + 13}" fill="#a1a1aa" font-family="Consolas,monospace" font-size="8">${escapeHtml(
+        truncateSvgText(node.kind || "node", 14)
+      )}</text>
+        ${badge}
+        <text x="${x + 8}" y="${y + 27}" fill="#f4f4f5" font-family="Inter,Arial,sans-serif" font-size="10" font-weight="600">${escapeHtml(
+        truncateSvgText(node.label || node.id, 23)
+      )}</text>
+        <text x="${x + 8}" y="${y + 38}" fill="#71717a" font-family="Consolas,monospace" font-size="8">${escapeHtml(
+        truncateSvgText(node.file ? `${node.file}${node.line ? `:${node.line}` : ""}` : "", 26)
+      )}</text>
+      </g>`;
+    })
+    .join("");
+
+  const truncatedNote =
+    allNodes.length > maxNodes
+      ? `<div style="margin-top:4px;font-size:9px;color:#71717a;">Showing first ${maxNodes} of ${allNodes.length} AST nodes.</div>`
+      : "";
+
+  return `<div style="background:#09090b;border:1px solid #27272a;border-radius:6px;padding:8px;">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${svgW} ${svgH}" style="width:100%;height:auto;display:block;">
+      <defs>
+        <marker id="arrow-norm" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#8b5cf6" />
+        </marker>
+        <marker id="arrow-warn" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+          <path d="M0,0 L6,3 L0,6 Z" fill="#f59e0b" />
+        </marker>
+      </defs>
+      ${headerEls}
+      ${edgeEls}
+      ${nodeEls}
+    </svg>
+    ${truncatedNote}
+  </div>`;
+}
+
 function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }) {
   const logoUri = resolveSafeImagePath(path.join(ROOT_DIR, "frontend", "public", "brand", "hermitqa-logo.png"));
   const safeGraphUri =
@@ -312,9 +443,11 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
   <div class="section">
     <h2 class="section-title">2. Blast Radius &amp; Code Flow Graph</h2>
     ${
-      safeGraphUri
+      nodes.length > 0
+        ? buildFlowGraphSvg(flowGraph)
+        : safeGraphUri
         ? `<img class="graph-img" src="${safeGraphUri}" alt="Code Flow Graph" />`
-        : `<p>Graph summary: ${nodes.length} nodes, ${edges.length} call edges, ${unresolvedEdges.length} unresolved dynamic edges.</p>`
+        : `<div style="padding:12px 14px;border-radius:6px;background:#141419;border:1px solid #27272a;color:#a1a1aa;font-size:10px;">No JavaScript AST nodes extracted for this target.</div>`
     }
     <table>
       <thead>

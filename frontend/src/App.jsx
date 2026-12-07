@@ -384,43 +384,7 @@ export default function App() {
   }
 
   async function captureGraphPng() {
-    try {
-      const container = graphContainerRef.current;
-      const svg = container?.querySelector("svg");
-      if (!svg) return null;
-      const rect = svg.getBoundingClientRect();
-      const width = Math.max(600, Math.round(rect.width || 800));
-      const height = Math.max(320, Math.round(rect.height || 460));
-      const cloned = svg.cloneNode(true);
-      cloned.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-      cloned.setAttribute("width", String(width));
-      cloned.setAttribute("height", String(height));
-      const svgStr = new window.XMLSerializer().serializeToString(cloned);
-      const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      const dataUri = await new Promise((resolve) => {
-        const img = new window.Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext("2d");
-          ctx.fillStyle = "#09090B";
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          URL.revokeObjectURL(svgUrl);
-          resolve(canvas.toDataURL("image/png"));
-        };
-        img.onerror = () => {
-          URL.revokeObjectURL(svgUrl);
-          resolve(null);
-        };
-        img.src = svgUrl;
-      });
-      return dataUri;
-    } catch {
-      return null;
-    }
+    return null;
   }
 
   async function handleDownloadPdf() {
