@@ -107,3 +107,110 @@ flowchart LR
   - `node scripts/check-demo.js` — Validates demo JSON/screenshot/PDF references and `< 10 MB` budget
   - `npm run record` / `npm run record:repo -- <repoUrl>` — Records live runs, flow graphs, previews, `:4001` verifications, and `report.pdf`
   - `node scripts/verify-flaws.js`, `npm run test:clone-safety`, `npm run bench`
+
+---
+
+## 5. Folder Structure
+
+```text
+hermitqa/
+├── .github/workflows/ci.yml        # CI workflow (lint, unit tests, self-scan, demo check)
+├── api/index.js                    # Vercel serverless entrypoint exporting backend/server.js
+├── backend/
+│   ├── server.js                   # Express API server (127.0.0.1:5000), rate limit, CORS, routes
+│   ├── data/history.json           # Persisted local AuditRun history
+│   ├── engines/
+│   │   ├── sast.js                 # Static AST/regex security & hygiene scanner (runSast)
+│   │   ├── dast.js                 # Playwright runtime probes (runDast)
+│   │   ├── flowGraph.js            # acorn JS parser & route/call graph builder (buildFlowGraph)
+│   │   ├── virtualFix.js           # In-browser fix simulation (runVirtualFix)
+│   │   └── realVerify.js           # Isolated :4001 temp-copy 6-gate verifier (verifyPatch)
+│   ├── src/
+│   │   ├── config.js               # Backend configuration constants
+│   │   ├── types.js                # JSDoc typedefs (AuditRun, Issue, FlowGraph, ReleaseGate)
+│   │   └── decision/
+│   │       ├── context.js          # Stack, start script, and form detection (buildContext)
+│   │       ├── plan.js             # Conditional check planner (planChecks)
+│   │       ├── prioritize.js       # Severity + blast-radius ranker (rankFindings)
+│   │       └── verdict.js          # Release gate evaluator (evaluateVerdict)
+│   ├── templates/
+│   │   ├── fixTemplates.js         # Curated fix templates for demo-app & bad patch demo
+│   │   └── benchmarks/
+│   │       ├── index.json          # Repo slug -> benchmark patch mapping
+│   │       └── mock-notes.patches.json # Curated patches + BAD_ALWAYS_400 for flawed-repo
+│   ├── utils/
+│   │   ├── guard.js                # Localhost URL & workspace folder guards (validateTarget)
+│   │   ├── ingest.js               # Safe public GitHub clone/cleanup (parseRepoUrl, cloneRepo)
+│   │   ├── runtime.js              # Isolated --ignore-scripts install & boot on 4100–4199
+│   │   └── pdfReport.js            # Playwright Chromium A4 PDF generator (generatePdfReport)
+│   └── test/                       # Node native test suite (14 tests)
+│       ├── decision.test.js
+│       ├── guard-and-ingest.test.js
+│       ├── sast-and-graph.test.js
+│       └── schema.test.js
+├── demo-app/                       # Intentionally flawed Express + vanilla JS benchmark app
+├── demo-app-fixed/                 # Clean reference version (0 flaws)
+├── docs/
+│   ├── architecture.md
+│   ├── decision-logic.md
+│   └── PROJECT_OVERVIEW.md         # This specification document
+├── frontend/
+│   ├── index.html                  # Dark mode root + Inter / JetBrains Mono / Material Symbols
+│   ├── tailwind.config.js          # Stitch Obsidian & Royal Purple design tokens
+│   ├── public/brand/               # Logo, wizard icon, wordmark, favicons
+│   ├── public/demo/                # Recorded JSONs, screenshots, & pre-rendered report.pdf
+│   │   ├── fixes/fix-previews.json
+│   │   └── repos/flawed-repo/      # Recorded GitHub benchmark run, previews, verification, PDF
+│   └── src/
+│       ├── App.jsx                 # State orchestration, DEMO/LIVE routing, PDF/JSON export
+│       ├── index.css / theme.css   # Global dark theme & custom styles
+│       └── components/
+│           ├── AppShell.jsx        # Persistent top header + collapsible sidebar + <main>
+│           ├── Sidebar.jsx         # Views, 6 quick-jump anchors, coverage, JSON/PDF download
+│           ├── MainDashboard.jsx   # GitHub/Local intake tabs + Previously Audited Projects
+│           ├── ProjectDashboard.jsx# 6-module audit workspace, Briefing, Lightbox modal
+│           ├── VerdictHeader.jsx   # Release gate & severity summary banner
+│           ├── AssistantPanel.jsx  # Top-priority triage recommendation + Beginner/Developer toggle
+│           ├── CodeFlowGraph.jsx   # Interactive @xyflow/react AST graph + PNG export ref
+│           ├── FindingsTable.jsx   # Filterable findings list (severity / evidence tags)
+│           └── FindingDrawer.jsx   # Slide-over inspector (evidence, curl, fix prompt, verify)
+├── scripts/
+│   ├── record.js                   # Records demo-app + demo-app-fixed JSONs & report.pdf
+│   ├── record-repo.js              # Clones, audits, simulates, verifies & records GitHub repo
+│   ├── check-demo.js               # Validates demo asset integrity & < 10 MB bundle budget
+│   ├── scan-self.js                # Security self-scan across backend/, frontend/src/, scripts/
+│   ├── verify-flaws.js             # Verifies 5/5 flaws in demo-app and 0/5 in demo-app-fixed
+│   ├── test-clone-safety.js        # Verifies URL, size/file limits, and clone cleanup guards
+│   └── bench.js                    # Benchmark timing script
+├── eslint.config.mjs               # ESLint configuration (backend, scripts, frontend/src)
+├── package.json                    # Root npm scripts (audit, demo, test, lint, record:repo)
+├── README.md
+└── SECURITY.md
+```
+
+---
+
+## 6. Code-Level Reference & Data Schemas
+
+### Core Data Contracts (`backend/src/types.js`)
+- **`AuditRun`**:
+  - `runId` (`string`), `timestamp` (`ISO string`), `targetUrl`, `folderPath`
+  - `releaseGate`: `"DO NOT SHIP" | "REVIEW NEEDED" | "NO BLOCKERS DETECTED"`
+  - `coverage`: `{ appBooted, filesScanned, checksRun, checksSkipped, endpointsProbed, notChecked }`
+  - `summary`: `{ critical, high, medium, passRate }`
+  - `issues`: `Issue[]`
+  - Optional metadata: `context`, `plan`, `recommendedOrder`, `repo` (`{ url, commit, clonedAt, startCommand }`)
+- **`Issue`**:
+  - `id`, `nodeId`, `graphNodeId`, `engine` (`"SAST" | "DAST"`), `issueType`, `severity` (`"CRITICAL" | "HIGH" | "MEDIUM" | "LOW"`), `owasp`
+  - `title`, `target`, `evidence`, `evidenceType` (`"VERIFIED_RUNTIME" | "PATTERN_MATCH" | "AI_SUGGESTED"`), `origin` (`"RULE" | "AI_PROBE"`)
+  - `reproduce` (exact `curl` or `grep` command), `beforeScreenshot`
+  - `patchable`, `fixTemplateId`, `fixCodeSnippet`, `cursorFixPrompt`, `fixStatus` (`"NONE" | "SIMULATED_PREVIEW" | "REAL_VERIFIED"`)
+- **`FlowGraph`**:
+  - `nodes`: `[{ id, kind, label, file, line, status, issueIds, isClient }]`
+  - `edges`: `[{ from, to, kind, label, resolved, unresolved }]` (`resolved: false` renders as dashed edge)
+
+### Key Frontend State & Export Flows (`frontend/src/App.jsx`)
+- `IS_DEMO_MODE` (`import.meta.env.VITE_DEMO_MODE === "true"`): When `true`, `API_BASE` is `""` and zero requests are sent to `127.0.0.1:5000`.
+- `loadDemoTarget(target)`: Loads either `./demo/run-001.json` + `./demo/fixes/fix-previews.json` (`"sample"`) or `./demo/repos/flawed-repo/run.json` + `./demo/repos/flawed-repo/previews.json` (`"mock-repo"`).
+- `captureGraphPng()` & `handleDownloadPdf()`: In `DEMO` mode, downloads `./demo/report.pdf` or `./demo/repos/flawed-repo/report.pdf`. In `LIVE` mode, serializes the `@xyflow/react` `<svg>` from `graphContainerRef` onto an HTML5 `<canvas>` as PNG and `POST`s `{ auditRun, flowGraph, verification, graphImageBase64 }` to `/api/export-pdf`.
+
