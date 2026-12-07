@@ -31,6 +31,9 @@ function main() {
     "flow-graph-fixed.json",
     "fixes/fix-previews.json",
     "verification.json",
+    "repos/flawed-repo/run.json",
+    "repos/flawed-repo/flow-graph.json",
+    "repos/flawed-repo/verification.json",
   ];
 
   for (const rel of required) {
@@ -44,6 +47,8 @@ function main() {
   const run2 = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, "run-002-fixed.json"), "utf8"));
   const previews = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, "fixes", "fix-previews.json"), "utf8"));
   const verification = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, "verification.json"), "utf8"));
+  const repoRun = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, "repos", "flawed-repo", "run.json"), "utf8"));
+  const repoVer = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, "repos", "flawed-repo", "verification.json"), "utf8"));
 
   for (const iss of run1.issues || []) {
     assertFileRef(iss.beforeScreenshot, "run-001.json");
@@ -57,6 +62,12 @@ function main() {
   }
   for (const [k, v] of Object.entries(verification.passed || {})) {
     assertFileRef(v.afterScreenshot, `verification.json (${k})`);
+  }
+  for (const iss of repoRun.issues || []) {
+    assertFileRef(iss.beforeScreenshot, "repos/flawed-repo/run.json");
+  }
+  for (const [k, v] of Object.entries(repoVer.passed || {})) {
+    assertFileRef(v.afterScreenshot, `repos/flawed-repo/verification.json (${k})`);
   }
 
   const totalBytes = dirSizeBytes(DEMO_DIR);

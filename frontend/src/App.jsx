@@ -1,27 +1,54 @@
 import { useEffect, useState } from "react";
+import Sidebar from "./components/Sidebar";
 import DemoBanner from "./components/DemoBanner";
+import GitHubAuditBar from "./components/GitHubAuditBar";
 import AuditBar from "./components/AuditBar";
-import VerdictHeader from "./components/VerdictHeader";
-import FindingsTable from "./components/FindingsTable";
+import ProjectDashboard from "./components/ProjectDashboard";
 import FindingDrawer from "./components/FindingDrawer";
-import CodeFlowGraph from "./components/CodeFlowGraph";
 
 const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 const API_BASE = IS_DEMO_MODE ? "" : "http://localhost:5000";
 
+function mapRepoError(raw) {
+  const msg = String(raw || "");
+  if (!msg) return "Repository analysis failed.";
+  if (/github\.com|Invalid repository URL|Only https:\/\/|credentials|URL must match|Invalid GitHub owner|Repository URL is required/i.test(msg)) {
+    return "Not a valid GitHub repository URL. Enter a public https://github.com/<owner>/<repo> URL.";
+  }
+  if (/maximum size limit|maximum file limit/i.test(msg)) {
+    return "Repository is too large (exceeds 100 MB or 5,000 files limit).";
+  }
+  if (/no scripts\.start|No package\.json/i.test(msg)) {
+    return "No start script found in package.json. Showing static findings only.";
+  }
+  if (/Install failed/i.test(msg)) {
+    return "Dependency install failed (--ignore-scripts). Showing static findings only.";
+  }
+  if (/App did not boot|did not respond/i.test(msg)) {
+    return "App did not boot on a local port. Showing static findings only.";
+  }
+  return msg;
+}
+
 export default function App() {
+  const [sidebarOpen, setSidebarOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true
+  );
+  const [activeView, setActiveView] = useState("main");
   const [auditRun, setAuditRun] = useState(null);
   const [flowGraph, setFlowGraph] = useState(null);
   const [fixPreviews, setFixPreviews] = useState({});
   const [verificationData, setVerificationData] = useState(null);
   const [activeMode, setActiveMode] = useState("buggy");
-  const [activeTab, setActiveTab] = useState("findings");
+  const [demoTarget, setDemoTarget] = useState("sample");
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedIssue, setSelectedIssue] = useState(null);
   const [lastFolder, setLastFolder] = useState("../demo-app");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
+  const [repoJobStep, setRepoJobStep] = useState("");
+  const [repoJobError, setRepoJobError] = useState("");
 
   async function loadRecordedRun(filePath, mode) {
     setLoading(true);
@@ -40,15 +67,55 @@ export default function App() {
       const data = await res.json();
       setAuditRun(data);
       setActiveMode(mode);
-      if (graphRes && graphRes.ok) {
-        setFlowGraph(await graphRes.json());
-      } else {
-        setFlowGraph(null);
-      }
+      setFlowGraph(graphRes && graphRes.ok ? await graphRes.json() : null);
     } catch (err) {
       setError(err.message || "Could not load recorded run.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadDemoTarget(target) {
+    setDemoTarget(target);
+    setWarning("");
+    if (target === "mock-repo") {
+      setLoading(true);
+      setError("");
+      setSelectedIssue(null);
+      setSelectedNodeId(null);
+      try {
+        const [runRes, graphRes, verRes] = await Promise.all([
+          fetch("./demo/repos/flawed-repo/run.json", { cache: "no-store" }),
+          fetch("./demo/repos/flawed-repo/flow-graph.json", { cache: "no-store" }).catch(() => null),
+          fetch("./demo/repos/flawed-repo/verification.json", { cache: "no-store" }).catch(() => null),
+        ]);
+        if (!runRes.ok) {
+          throw new Error(`Failed to load recorded flawed repo run (HTTP ${runRes.status})`);
+        }
+        setAuditRun(await runRes.json());
+        setFlowGraph(graphRes && graphRes.ok ? await graphRes.json() : null);
+        setVerificationData(verRes && verRes.ok ? await verRes.json() : null);
+        setFixPreviews({});
+        setActiveMode("buggy");
+      } catch (err) {
+        setError(err.message || "Could not load recorded flawed repo run.");
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    await loadRecordedRun("./demo/run-001.json", "buggy");
+    try {
+      const [prevRes, verRes] = await Promise.all([
+        fetch("./demo/fixes/fix-previews.json", { cache: "no-store" }).catch(() => null),
+        fetch("./demo/verification.json", { cache: "no-store" }).catch(() => null),
+      ]);
+      setFixPreviews(prevRes && prevRes.ok ? await prevRes.json() : {});
+      setVerificationData(verRes && verRes.ok ? await verRes.json() : null);
+    } catch {
+      setFixPreviews({});
+      setVerificationData(null);
     }
   }
 
@@ -85,9 +152,7 @@ export default function App() {
       setActiveMode("live");
 
       if (normalized.coverage && normalized.coverage.appBooted === false) {
-        setWarning(
-          `Target app was not reachable at ${url}. Showing static (SAST) findings only.`
-        );
+        setWarning(`Target app was not reachable at ${url}. Showing static (SAST) findings only.`);
       }
 
       try {
@@ -113,6 +178,73 @@ export default function App() {
       }
     } catch {
       setError(`Backend not running at ${API_BASE}. Start it locally with: npm run audit`);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function runRepoAudit(repoUrl) {
+    if (IS_DEMO_MODE) return;
+    setLoading(true);
+    setError("");
+    setWarning("");
+    setRepoJobError("");
+    setRepoJobStep("cloning");
+    setSelectedIssue(null);
+    setSelectedNodeId(null);
+
+    try {
+      const startRes = await fetch(`${API_BASE}/api/repo/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repoUrl, trusted: true }),
+      });
+      const startData = await startRes.json().catch(() => ({}));
+      if (!startRes.ok) {
+        const mapped = mapRepoError(startData.error);
+        setRepoJobStep("failed");
+        setRepoJobError(mapped);
+        return;
+      }
+
+      for (let i = 0; i < 240; i += 1) {
+        await new Promise((r) => setTimeout(r, 700));
+        const stRes = await fetch(`${API_BASE}/api/repo/status/${startData.jobId}`);
+        const job = await stRes.json().catch(() => ({}));
+        setRepoJobStep(job.step || "auditing");
+
+        if (job.step === "failed") {
+          setRepoJobError(mapRepoError(job.error));
+          return;
+        }
+        if (job.step === "done" && job.result) {
+          const rawRun = job.result.auditRun;
+          const normalized = {
+            ...rawRun,
+            issues: (rawRun.issues || []).map((iss) => ({
+              ...iss,
+              beforeScreenshot:
+                iss.beforeScreenshot && iss.beforeScreenshot.startsWith("/screenshots/")
+                  ? `${API_BASE}${iss.beforeScreenshot}`
+                  : iss.beforeScreenshot,
+            })),
+          };
+          setAuditRun(normalized);
+          setFlowGraph(job.result.flowGraph || null);
+          setFixPreviews({});
+          setVerificationData(null);
+          setActiveMode("live");
+          if (job.reason) {
+            setWarning(mapRepoError(job.reason));
+          }
+          return;
+        }
+      }
+      setRepoJobStep("failed");
+      setRepoJobError("Repository analysis timed out.");
+    } catch {
+      setRepoJobStep("failed");
+      setRepoJobError(`Backend not running at ${API_BASE}. Start it locally with: npm run audit`);
     } finally {
       setLoading(false);
     }
@@ -160,6 +292,7 @@ export default function App() {
           url: auditRun.targetUrl,
           folderPath: lastFolder,
           issueType: issue.issueType,
+          repoUrl: auditRun.repo?.url,
         }),
       });
       const data = await res.json();
@@ -184,161 +317,222 @@ export default function App() {
 
   useEffect(() => {
     if (IS_DEMO_MODE) {
-      loadRecordedRun("./demo/run-001.json", "buggy");
-      fetch("./demo/fixes/fix-previews.json", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : {}))
-        .then((data) => setFixPreviews(data || {}))
-        .catch(() => setFixPreviews({}));
-      fetch("./demo/verification.json", { cache: "no-store" })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => setVerificationData(data))
-        .catch(() => setVerificationData(null));
+      loadDemoTarget("sample");
     }
   }, []);
 
+  const activeTargetLabel = IS_DEMO_MODE
+    ? demoTarget === "mock-repo"
+      ? `b7kch/HermitQA-flawed_repo @ ${String(auditRun?.repo?.commit || "4ee7d0c").slice(0, 7)}`
+      : "Sample app (demo-app)"
+    : auditRun?.repo?.url
+    ? `${auditRun.repo.url.replace("https://github.com/", "")} @ ${String(auditRun.repo.commit || "").slice(0, 7)}`
+    : auditRun?.targetUrl || "Local workspace";
+
+  function handleJumpSection(sectionId) {
+    setActiveView("project");
+    setTimeout(() => {
+      document.getElementById(sectionId)?.scrollIntoView({ behavior: "smooth" });
+    }, 60);
+  }
+
   return (
-    <div className="min-h-screen w-full">
-      <header className="mx-auto max-w-5xl px-4 pt-5 pb-3 sm:px-6 sm:pt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-3">
-            <img
-              src="./brand/hermitqa-logo.png"
-              alt="HermitQA"
-              className="h-8 sm:h-10 w-auto object-contain"
-            />
-            <span
-              className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-              style={
-                IS_DEMO_MODE
-                  ? {
-                      color: "var(--med)",
-                      backgroundColor: "var(--med-bg)",
-                      border: "1px solid rgba(245, 197, 66, 0.4)",
-                    }
-                  : {
-                      color: "var(--ok)",
-                      backgroundColor: "var(--ok-bg)",
-                      border: "1px solid rgba(52, 211, 153, 0.4)",
-                    }
-              }
-            >
-              {IS_DEMO_MODE ? "DEMO" : "LIVE"}
+    <div className="min-h-screen w-full flex flex-col">
+      {/* Persistent Top-Left Header Bar */}
+      <header
+        className="w-full px-4 py-3 sm:px-6 flex items-center justify-start gap-3"
+        style={{ backgroundColor: "rgba(9, 9, 11, 0.9)" }}
+      >
+        <button
+          type="button"
+          onClick={() => setSidebarOpen((o) => !o)}
+          aria-label="Toggle sidebar"
+          aria-expanded={sidebarOpen}
+          className="btn-ghost px-2.5 py-1.5 text-sm font-mono shrink-0"
+        >
+          ≡
+        </button>
+
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="./brand/hermitqa-icon.png"
+            alt="HermitQA wizard"
+            className="h-7 w-7 sm:h-8 sm:w-8 shrink-0 object-contain"
+          />
+          <div className="flex flex-col text-left">
+            <span className="text-sm sm:text-base font-bold tracking-tight" style={{ color: "var(--text-1)" }}>
+              HermitQA
+            </span>
+            <span className="text-[11px] hidden sm:block" style={{ color: "var(--text-2)" }}>
+              Deterministic QA and security checks
             </span>
           </div>
-          <p className="text-xs" style={{ color: "var(--text-2)" }}>
-            Deterministic QA and security checks
-          </p>
         </div>
 
-        {IS_DEMO_MODE && (
-          <div className="flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => loadRecordedRun("./demo/run-001.json", "buggy")}
-              className="btn-primary px-4 py-2 text-xs sm:text-sm font-semibold disabled:opacity-60"
-            >
-              Replay recorded run
-            </button>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => loadRecordedRun("./demo/run-002-fixed.json", "fixed")}
-              className="btn-ghost px-4 py-2 text-xs sm:text-sm font-semibold disabled:opacity-60"
-            >
-              Show audit after fixes
-            </button>
-          </div>
-        )}
+        <div className="ml-auto flex items-center gap-2 shrink-0">
+          <span
+            className="hidden md:inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-mono"
+            style={{
+              backgroundColor: "var(--bg-1)",
+              border: "1px solid #27272A",
+              color: "var(--text-2)",
+            }}
+          >
+            {activeTargetLabel}
+          </span>
+          <span
+            className="inline-flex items-center rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider"
+            style={
+              IS_DEMO_MODE
+                ? {
+                    color: "var(--med)",
+                    backgroundColor: "var(--med-bg)",
+                    border: "1px solid rgba(245, 197, 66, 0.4)",
+                  }
+                : {
+                    color: "var(--ok)",
+                    backgroundColor: "var(--ok-bg)",
+                    border: "1px solid rgba(52, 211, 153, 0.4)",
+                  }
+            }
+          >
+            {IS_DEMO_MODE ? "DEMO" : "LIVE"}
+          </span>
+        </div>
       </header>
       <div className="header-line w-full" />
 
-      <main className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6 flex flex-col gap-5">
-        {IS_DEMO_MODE ? (
-          <DemoBanner />
-        ) : (
-          <AuditBar onRunAudit={runLiveAudit} loading={loading} />
-        )}
+      {/* Body: Hideable Left Sidebar + Main Canvas */}
+      <div className="flex flex-1 min-h-0 w-full">
+        <Sidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          activeView={activeView}
+          onSelectView={setActiveView}
+          onJumpSection={handleJumpSection}
+          isDemoMode={IS_DEMO_MODE}
+          demoTarget={demoTarget}
+          onSelectDemoTarget={loadDemoTarget}
+          auditRun={auditRun}
+        />
 
-        {warning && (
-          <div
-            role="status"
-            className="card px-4 py-3 text-xs sm:text-sm"
-            style={{ color: "var(--high)" }}
-          >
-            {warning}
-          </div>
-        )}
+        <main className="flex-1 min-w-0 p-4 sm:p-6 flex flex-col gap-5 text-left">
+          {warning && (
+            <div role="status" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--high)" }}>
+              {warning}
+            </div>
+          )}
 
-        {error && (
-          <div
-            role="alert"
-            className="card px-4 py-3 text-xs sm:text-sm"
-            style={{ color: "var(--crit)" }}
-          >
-            {error}
-          </div>
-        )}
+          {error && (
+            <div role="alert" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--crit)" }}>
+              {error}
+            </div>
+          )}
 
-        <VerdictHeader auditRun={auditRun} activeMode={activeMode} />
+          {activeView === "main" ? (
+            <div className="flex flex-col gap-5 text-left">
+              {IS_DEMO_MODE && (
+                <DemoBanner
+                  demoTarget={demoTarget}
+                  onSelectTarget={loadDemoTarget}
+                  repo={auditRun?.repo}
+                />
+              )}
 
-        <div
-          role="tablist"
-          aria-label="Audit views"
-          className="flex items-center gap-2 border-b pb-2"
-          style={{ borderColor: "rgba(208, 120, 248, 0.18)" }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "findings"}
-            onClick={() => setActiveTab("findings")}
-            className="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors"
-            style={{
-              backgroundColor: activeTab === "findings" ? "var(--bg-2)" : "transparent",
-              border: activeTab === "findings" ? "1px solid var(--v-400)" : "1px solid transparent",
-              color: activeTab === "findings" ? "var(--text-1)" : "var(--text-2)",
-            }}
-          >
-            Findings ({auditRun?.issues?.length ?? 0})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "graph"}
-            onClick={() => setActiveTab("graph")}
-            className="rounded-lg px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors"
-            style={{
-              backgroundColor: activeTab === "graph" ? "var(--bg-2)" : "transparent",
-              border: activeTab === "graph" ? "1px solid var(--v-400)" : "1px solid transparent",
-              color: activeTab === "graph" ? "var(--text-1)" : "var(--text-2)",
-            }}
-          >
-            Code Flow Graph
-          </button>
-        </div>
+              <GitHubAuditBar
+                isDemoMode={IS_DEMO_MODE}
+                onRunRepoAudit={runRepoAudit}
+                loading={loading}
+                jobStep={repoJobStep}
+                jobError={repoJobError}
+              />
 
-        {activeTab === "findings" ? (
-          <FindingsTable
-            issues={auditRun?.issues || []}
-            selectedId={selectedIssue?.id}
-            onSelect={setSelectedIssue}
-            onViewInGraph={(nodeId) => {
-              setSelectedNodeId(nodeId);
-              setActiveTab("graph");
-            }}
-          />
-        ) : (
-          <CodeFlowGraph
-            graphData={flowGraph}
-            issues={auditRun?.issues || []}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={setSelectedNodeId}
-            onOpenIssue={setSelectedIssue}
-          />
-        )}
-      </main>
+              {!IS_DEMO_MODE && <AuditBar onRunAudit={runLiveAudit} loading={loading} />}
+
+              {/* How to read this demo */}
+              {IS_DEMO_MODE && (
+                <section aria-label="How to read this demo" className="card p-4 flex flex-col gap-2">
+                  <h2 className="text-xs sm:text-sm font-semibold" style={{ color: "var(--text-1)" }}>
+                    How to read this demo
+                  </h2>
+                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-2)" }}>
+                    This hosted page replays recorded outputs from the real local HermitQA engine with zero backend calls.
+                    When running locally (<code className="font-mono">LIVE</code> mode), HermitQA clones trusted GitHub repos
+                    to ephemeral local ports (<code className="font-mono">4100–4199</code>), runs SAST + Playwright DAST +
+                    acorn Code Flow Graph, and verifies template patches on an isolated port <code className="font-mono">4001</code>{" "}
+                    temp copy before you approve any file change.
+                  </p>
+                </section>
+              )}
+
+              {/* Project Overview Cards */}
+              {auditRun && (
+                <section aria-label="Project overview" className="card p-4 sm:p-5 flex flex-col gap-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className="rounded px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider"
+                          style={{
+                            color: auditRun.releaseGate === "DO NOT SHIP" ? "var(--crit)" : "var(--ok)",
+                            backgroundColor:
+                              auditRun.releaseGate === "DO NOT SHIP" ? "var(--crit-bg)" : "var(--ok-bg)",
+                          }}
+                        >
+                          {auditRun.releaseGate}
+                        </span>
+                        <span className="text-xs font-mono" style={{ color: "var(--text-3)" }}>
+                          {activeTargetLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs" style={{ color: "var(--text-2)" }}>
+                        {auditRun.coverage?.filesScanned ?? 0} files scanned · {auditRun.coverage?.checksRun ?? 0} checks run ·{" "}
+                        {auditRun.issues?.length ?? 0} findings
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveView("project")}
+                      className="btn-primary px-4 py-2 text-xs sm:text-sm font-semibold self-start sm:self-auto"
+                    >
+                      Open Project Dashboard →
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2.5 max-w-md">
+                    <MiniStat label="Critical" value={auditRun.summary?.critical ?? 0} color="var(--crit)" />
+                    <MiniStat label="High" value={auditRun.summary?.high ?? 0} color="var(--high)" />
+                    <MiniStat label="Medium" value={auditRun.summary?.medium ?? 0} color="var(--med)" />
+                  </div>
+                </section>
+              )}
+            </div>
+          ) : (
+            <ProjectDashboard
+              auditRun={auditRun}
+              flowGraph={flowGraph}
+              fixPreviews={fixPreviews}
+              verificationData={verificationData}
+              isDemoMode={IS_DEMO_MODE}
+              demoTarget={demoTarget}
+              activeMode={activeMode}
+              onToggleBeforeAfter={() =>
+                loadRecordedRun(
+                  activeMode === "fixed" ? "./demo/run-001.json" : "./demo/run-002-fixed.json",
+                  activeMode === "fixed" ? "buggy" : "fixed"
+                )
+              }
+              selectedNodeId={selectedNodeId}
+              onSelectNode={setSelectedNodeId}
+              selectedIssue={selectedIssue}
+              onSelectIssue={setSelectedIssue}
+              onViewInGraph={(nodeId) => setSelectedNodeId(nodeId)}
+              onBackToMain={() => setActiveView("main")}
+            />
+          )}
+        </main>
+      </div>
 
       <FindingDrawer
         issue={selectedIssue}
@@ -349,6 +543,25 @@ export default function App() {
         onRunLiveVerify={runLiveVerify}
         onClose={() => setSelectedIssue(null)}
       />
+    </div>
+  );
+}
+
+function MiniStat({ label, value, color }) {
+  return (
+    <div
+      className="rounded-lg p-2.5 text-left"
+      style={{
+        backgroundColor: "var(--bg-0)",
+        border: "1px solid #27272A",
+      }}
+    >
+      <div className="text-lg font-bold tabular-nums" style={{ color }}>
+        {value}
+      </div>
+      <div className="text-[11px] uppercase" style={{ color: "var(--text-3)" }}>
+        {label}
+      </div>
     </div>
   );
 }

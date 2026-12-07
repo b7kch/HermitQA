@@ -9,6 +9,8 @@
     "demo:fixed": "node demo-app-fixed/server.js",
     "audit": "node backend/server.js",
     "record": "node scripts/record.js",
+    "record:repo": "node scripts/record-repo.js",
+    "test:clone-safety": "node scripts/test-clone-safety.js",
     "build": "npm --prefix frontend run build"
   },
   "dependencies": {

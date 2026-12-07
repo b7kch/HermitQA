@@ -1,0 +1,356 @@
+{
+  "nodes": [
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_004"
+      ],
+      "id": "app:server",
+      "kind": "app",
+      "label": "server.js (app-wide)",
+      "file": "server.js",
+      "line": 1
+    },
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_001"
+      ],
+      "id": "file:config.js",
+      "kind": "file",
+      "label": "config.js",
+      "file": "config.js",
+      "line": 1
+    },
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_007"
+      ],
+      "id": "file:public/style.css",
+      "kind": "file",
+      "label": "public/style.css",
+      "file": "public/style.css",
+      "line": 1
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "file:../config.js",
+      "kind": "file",
+      "label": "../config.js",
+      "file": "../config.js",
+      "line": 1
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:normalizeTitle",
+      "kind": "function",
+      "label": "normalizeTitle()",
+      "file": "lib/notes.js",
+      "line": 4,
+      "isClient": false
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:findNote",
+      "kind": "function",
+      "label": "findNote()",
+      "file": "lib/notes.js",
+      "line": 8,
+      "isClient": false
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:formatNote",
+      "kind": "function",
+      "label": "formatNote()",
+      "file": "lib/notes.js",
+      "line": 12,
+      "isClient": false
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:countByTag",
+      "kind": "function",
+      "label": "countByTag()",
+      "file": "lib/notes.js",
+      "line": 16,
+      "isClient": false
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "fn:load",
+      "kind": "function",
+      "label": "load()",
+      "file": "public/app.js",
+      "line": 4,
+      "isClient": true
+    },
+    {
+      "status": "finding",
+      "issueIds": [
+        "iss_006"
+      ],
+      "id": "fn:render",
+      "kind": "function",
+      "label": "render()",
+      "file": "public/app.js",
+      "line": 11,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "file:lib/notes.js",
+      "kind": "file",
+      "label": "lib/notes.js",
+      "file": "lib/notes.js",
+      "line": 1
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/health",
+      "kind": "route",
+      "label": "GET /api/health",
+      "file": "server.js",
+      "line": 23
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/notes",
+      "kind": "route",
+      "label": "GET /api/notes",
+      "file": "server.js",
+      "line": 25
+    },
+    {
+      "status": "crash",
+      "issueIds": [
+        "iss_005"
+      ],
+      "id": "route:POST /api/notes",
+      "kind": "route",
+      "label": "POST /api/notes",
+      "file": "server.js",
+      "line": 28
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/notes/:id",
+      "kind": "route",
+      "label": "GET /api/notes/:id",
+      "file": "server.js",
+      "line": 42
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/search",
+      "kind": "route",
+      "label": "GET /api/search",
+      "file": "server.js",
+      "line": 48
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/stats",
+      "kind": "route",
+      "label": "GET /api/stats",
+      "file": "server.js",
+      "line": 53
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "route:GET /api/export",
+      "kind": "route",
+      "label": "GET /api/export",
+      "file": "server.js",
+      "line": 60
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "client:/api/notes",
+      "kind": "function",
+      "label": "client /api/notes",
+      "file": "public/app.js",
+      "line": 5,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "client:/api/stats",
+      "kind": "function",
+      "label": "client /api/stats",
+      "file": "public/app.js",
+      "line": 7,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "file:public/app.js",
+      "kind": "file",
+      "label": "public/app.js",
+      "file": "public/app.js",
+      "line": 1,
+      "isClient": true
+    },
+    {
+      "status": "ok",
+      "issueIds": [],
+      "id": "ext:dynamic:exporters[format]",
+      "kind": "external",
+      "label": "exporters[format]() [dynamic]",
+      "file": "server.js",
+      "line": 62
+    }
+  ],
+  "edges": [
+    {
+      "from": "app:server",
+      "to": "file:../config.js",
+      "kind": "imports",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "file:config.js",
+      "kind": "imports",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "file:lib/notes.js",
+      "kind": "imports",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/health",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/notes",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:POST /api/notes",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/notes/:id",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/search",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/stats",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "app:server",
+      "to": "route:GET /api/export",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "client:/api/notes",
+      "to": "route:GET /api/notes",
+      "kind": "requests",
+      "resolved": true
+    },
+    {
+      "from": "fn:load",
+      "to": "fn:render",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "client:/api/stats",
+      "to": "route:GET /api/stats",
+      "kind": "requests",
+      "resolved": true
+    },
+    {
+      "from": "client:/api/notes",
+      "to": "route:POST /api/notes",
+      "kind": "requests",
+      "resolved": true
+    },
+    {
+      "from": "file:public/app.js",
+      "to": "fn:load",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:POST /api/notes",
+      "to": "fn:normalizeTitle",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:POST /api/notes",
+      "to": "fn:formatNote",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:GET /api/notes/:id",
+      "to": "fn:findNote",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:GET /api/notes/:id",
+      "to": "fn:formatNote",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:GET /api/search",
+      "to": "fn:normalizeTitle",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:GET /api/stats",
+      "to": "fn:countByTag",
+      "kind": "calls",
+      "resolved": true
+    },
+    {
+      "from": "route:GET /api/export",
+      "to": "ext:dynamic:exporters[format]",
+      "kind": "calls",
+      "resolved": false
+    }
+  ],
+  "skippedFiles": []
+}

@@ -163,9 +163,13 @@ function loadBenchmarkPatches(repoKey) {
   const indexPath = path.join(BENCHMARKS_DIR, "index.json");
   if (!fs.existsSync(indexPath)) return null;
   const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
-  const normalized = String(repoKey || "").trim();
+  const normalizedMap = {};
+  for (const [k, v] of Object.entries(index)) {
+    normalizedMap[k.toLowerCase()] = v;
+  }
+  const normalized = String(repoKey || "").trim().toLowerCase();
   const shortName = normalized.includes("/") ? normalized.split("/").pop() : normalized;
-  const patchFile = index[normalized] || index[shortName];
+  const patchFile = normalizedMap[normalized] || normalizedMap[shortName];
   if (!patchFile) return null;
   const fullPath = path.join(BENCHMARKS_DIR, patchFile);
   if (!fs.existsSync(fullPath)) return null;

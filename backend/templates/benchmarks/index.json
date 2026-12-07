@@ -1,4 +1,6 @@
 {
+  "b7kch/hermitqa-flawed_repo": "mock-notes.patches.json",
+  "hermitqa-flawed_repo": "mock-notes.patches.json",
   "hermitqa-mock-notes": "mock-notes.patches.json",
   "local/hermitqa-mock-notes": "mock-notes.patches.json"
 }

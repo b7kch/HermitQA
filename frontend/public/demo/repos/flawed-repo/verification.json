@@ -1,0 +1,230 @@
+{
+  "runId": "run_mock_notes",
+  "repo": {
+    "url": "B:\\HermitQA\\hermitqa-mock-notes",
+    "commit": "4ee7d0c93964519c3d54bc0892820039aa45b89d",
+    "clonedAt": "2026-12-07T03:38:05.925Z",
+    "startCommand": "node server.js"
+  },
+  "passed": {
+    "HARDCODED_SECRET": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "HARDCODED_KEY no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 4 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/config.js\n+++ b/config.js\n- const API_KEY = 'sk-mock-notes-0123456789abcdef';\n+ const API_KEY = process.env.NOTES_API_KEY || '';",
+      "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_p1_secret_hardcoded_key_verified_after.png"
+    },
+    "MISSING_SECURITY_HEADERS": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "MISSING_HEADERS_CORS no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 4 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/server.js\n+++ b/server.js\n-   res.setHeader('Access-Control-Allow-Origin', '*');\n-   next();\n+   res.setHeader('Access-Control-Allow-Origin', 'http://localhost:' + PORT);\n+   res.setHeader('Content-Security-Policy', \"default-src 'self'\");\n+   res.setHeader('X-Frame-Options', 'DENY');\n+   next();",
+      "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_p2_headers_missing_headers_cors_verified_after.png"
+    },
+    "API_500": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "API_500 no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 4 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/server.js\n+++ b/server.js\n- app.post('/api/notes', (req, res) => {\n- \n+ app.post('/api/notes', (req, res) => {\n+   if (!req.body || typeof req.body.title !== 'string' || !req.body.title.trim()) {\n+     return res.status(400).json({ error: 'Title is required' });\n+   }\n+ ",
+      "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_p3_crash_api_500_verified_after.png"
+    },
+    "DOM_XSS": {
+      "verified": false,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": false,
+          "detail": "XSS still present after patch."
+        }
+      ],
+      "diff": "--- a/public/app.js\n+++ b/public/app.js\n-     li.innerHTML = '<strong>' + n.title + '</strong> <em>' + n.tag + '</em><p>' + n.body + '</p>';\n- \n+     const strong = document.createElement('strong');\n+     strong.textContent = n.title;\n+     const em = document.createElement('em');\n+     em.textContent = ' ' + n.tag;\n+     const p = document.createElement('p');\n+     p.textContent = n.body;\n+     li.append(strong, em, p);\n+ ",
+      "afterScreenshot": null
+    },
+    "MOBILE_OVERFLOW": {
+      "verified": true,
+      "label": "Verified by re-audit",
+      "gates": [
+        {
+          "name": "patch_valid",
+          "passed": true,
+          "detail": "Exact find/replace matched once per edit."
+        },
+        {
+          "name": "syntax",
+          "passed": true,
+          "detail": "All patched JS files parsed cleanly."
+        },
+        {
+          "name": "app_boots",
+          "passed": true,
+          "detail": "Temp copy booted on port 4001."
+        },
+        {
+          "name": "bug_gone",
+          "passed": true,
+          "detail": "MOBILE_OVERFLOW no longer detected on port 4001."
+        },
+        {
+          "name": "no_regressions",
+          "passed": true,
+          "detail": "Zero new findings introduced by patch."
+        },
+        {
+          "name": "behavior_preserved",
+          "passed": true,
+          "detail": "All 4 baseline 2xx endpoints still return 2xx."
+        }
+      ],
+      "diff": "--- a/public/style.css\n+++ b/public/style.css\n-   min-width: 520px;\n- \n+   max-width: 100%;\n+   flex-wrap: wrap;\n+ ",
+      "afterScreenshot": "./demo/repos/flawed-repo/screenshots/run_mock_notes_p5_overflow_mobile_overflow_verified_after.png"
+    }
+  },
+  "rejectedBad": {
+    "title": "BAD_ALWAYS_400",
+    "verified": false,
+    "label": "Verified by re-audit",
+    "gates": [
+      {
+        "name": "patch_valid",
+        "passed": true,
+        "detail": "Exact find/replace matched once per edit."
+      },
+      {
+        "name": "syntax",
+        "passed": true,
+        "detail": "All patched JS files parsed cleanly."
+      },
+      {
+        "name": "app_boots",
+        "passed": true,
+        "detail": "Temp copy booted on port 4001."
+      },
+      {
+        "name": "bug_gone",
+        "passed": true,
+        "detail": "API_500 no longer detected on port 4001."
+      },
+      {
+        "name": "no_regressions",
+        "passed": true,
+        "detail": "Zero new findings introduced by patch."
+      },
+      {
+        "name": "behavior_preserved",
+        "passed": false,
+        "detail": "Broken endpoint(s): POST /api/notes (valid) (was 201, now 400)"
+      }
+    ],
+    "diff": "--- a/server.js\n+++ b/server.js\n- app.post('/api/notes', (req, res) => {\n- \n+ app.post('/api/notes', (req, res) => {\n+   return res.status(400).json({ error: 'Rejected' });\n+ ",
+    "afterScreenshot": "/screenshots/run_mock_notes_bad_api_500_verified_after.png"
+  }
+}

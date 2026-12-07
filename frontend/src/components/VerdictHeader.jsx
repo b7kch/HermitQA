@@ -16,12 +16,22 @@ const GATE_STYLES = {
   },
 };
 
+function formatRepoLabel(repoUrl) {
+  if (!repoUrl) return "";
+  const gh = repoUrl.match(/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git)?\/?$/i);
+  if (gh) return gh[1];
+  const parts = repoUrl.replace(/\\/g, "/").split("/").filter(Boolean);
+  return parts[parts.length - 1] || repoUrl;
+}
+
 export default function VerdictHeader({ auditRun, activeMode }) {
   if (!auditRun) return null;
 
-  const { releaseGate, summary, coverage, targetUrl, timestamp } = auditRun;
+  const { releaseGate, summary, coverage, targetUrl, timestamp, repo } = auditRun;
   const gateStyle = GATE_STYLES[releaseGate] || GATE_STYLES["REVIEW NEEDED"];
   const formattedTime = timestamp ? new Date(timestamp).toLocaleString() : "";
+  const repoLabel = repo ? formatRepoLabel(repo.url) : "";
+  const shortCommit = repo?.commit ? repo.commit.slice(0, 7) : "";
 
   return (
     <section aria-label="Audit verdict" className="card p-4 sm:p-6">
@@ -41,6 +51,19 @@ export default function VerdictHeader({ auditRun, activeMode }) {
             <span className="text-xs font-mono break-all" style={{ color: "var(--text-3)" }}>
               {targetUrl}
             </span>
+            {repo && (
+              <span
+                className="inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-mono"
+                style={{
+                  color: "var(--v-300)",
+                  backgroundColor: "var(--bg-0)",
+                  border: "1px solid rgba(208, 120, 248, 0.35)",
+                }}
+              >
+                {repoLabel}
+                {shortCommit ? ` @ ${shortCommit}` : ""}
+              </span>
+            )}
           </div>
 
           <p className="text-xs sm:text-sm leading-relaxed" style={{ color: "var(--text-2)" }}>
