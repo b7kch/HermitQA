@@ -1,5 +1,4 @@
 import { useState } from "react";
-import AssistantPanel from "./AssistantPanel";
 
 const CLONE_STEPS = [
   { id: "cloning", label: "Cloning" },
@@ -16,14 +15,8 @@ function stepIndex(step) {
 
 export default function MainDashboard({
   isDemoMode,
-  demoTarget,
-  onSelectDemoTarget,
-  auditRun,
-  activeTargetLabel,
-  explainMode,
-  onChangeExplainMode,
-  onOpenIssueById,
-  onOpenProjectDashboard,
+  projects = [],
+  onOpenProject,
   onRunRepoAudit,
   onRunLiveAudit,
   loading,
@@ -36,8 +29,6 @@ export default function MainDashboard({
   const [targetUrl, setTargetUrl] = useState("http://localhost:4000");
   const [folderPath, setFolderPath] = useState("../demo-app");
 
-  const isMockRepo = demoTarget === "mock-repo";
-  const shortSha = auditRun?.repo?.commit ? String(auditRun.repo.commit).slice(0, 7) : "4ee7d0c";
   const disabledReason = "Cloning runs repo code and is available when running locally.";
   const activeIdx = stepIndex(repoJobStep);
 
@@ -55,66 +46,7 @@ export default function MainDashboard({
 
   return (
     <div className="flex flex-col gap-gutter-lg text-left">
-      {/* 1. Demo Mode Status Strip & Target Switcher (G4) */}
-      {isDemoMode && (
-        <section
-          aria-label="Mode banner"
-          className="px-gutter-md py-gutter-sm rounded-md bg-obsidian-surface border border-obsidian-border flex flex-wrap items-center justify-between gap-gutter-md"
-        >
-          <div className="flex items-start sm:items-center gap-gutter-sm min-w-0">
-            <span
-              role="status"
-              aria-label="Demo mode active"
-              className="inline-block mt-1.5 sm:mt-0 w-2.5 h-2.5 rounded-full bg-amber-warning shrink-0"
-            />
-            <p className="font-body text-body-md text-dark-on-surface">
-              {isMockRepo ? (
-                <>
-                  Recorded clone of{" "}
-                  <a
-                    href="https://github.com/b7kch/HermitQA-flawed_repo"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline font-mono text-royal-violet hover:text-dark-on-surface"
-                  >
-                    github.com/b7kch/HermitQA-flawed_repo
-                  </a>{" "}
-                  at commit <code className="font-mono text-mono-sm">{shortSha}</code>. The full tool runs locally.
-                </>
-              ) : (
-                "Demo mode: recorded from a real run of HermitQA on the sample app. The full tool runs locally."
-              )}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-gutter-xs shrink-0" role="group" aria-label="Demo target switcher">
-            <button
-              type="button"
-              onClick={() => onSelectDemoTarget("sample")}
-              className={`px-gutter-sm py-gutter-xs rounded font-label text-label-md transition-colors duration-state-change ease-state-change ${
-                !isMockRepo
-                  ? "bg-obsidian-elevated border border-royal-purple text-dark-on-surface"
-                  : "bg-obsidian-rail border border-obsidian-border text-dark-on-surface-variant hover:text-dark-on-surface"
-              }`}
-            >
-              Sample app
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectDemoTarget("mock-repo")}
-              className={`px-gutter-sm py-gutter-xs rounded font-label text-label-md transition-colors duration-state-change ease-state-change ${
-                isMockRepo
-                  ? "bg-obsidian-elevated border border-royal-purple text-dark-on-surface"
-                  : "bg-obsidian-rail border border-obsidian-border text-dark-on-surface-variant hover:text-dark-on-surface"
-              }`}
-            >
-              Flawed repo (GitHub)
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* 2. Start a New Audit Card (G3) */}
+      {/* 1. Start a New Audit Card (G3) */}
       <section
         aria-label="Target intake"
         title={isDemoMode ? disabledReason : undefined}
@@ -337,98 +269,107 @@ export default function MainDashboard({
         </div>
       </section>
 
-      {/* 3. How to Read This Demo Card */}
-      <section
-        aria-label="How to read this demo"
-        className="p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col gap-gutter-xs"
-      >
-        <h2 className="font-title text-title-md text-dark-on-surface">How to read this demo</h2>
-        <p className="font-body text-body-md text-dark-on-surface-variant max-w-prose">
-          This hosted page replays recorded outputs from the real local HermitQA engine with zero backend calls. When
-          running locally (<code className="font-mono text-mono-sm text-dark-on-surface">LIVE</code> mode), HermitQA
-          clones trusted GitHub repos or inspects local workspaces on ephemeral ports (
-          <code className="font-mono text-mono-sm text-dark-on-surface">4100–4199</code>), runs SAST + Playwright DAST +
-          acorn Code Flow Graph, and verifies patches on an isolated port{" "}
-          <code className="font-mono text-mono-sm text-dark-on-surface">4001</code> temp copy before you approve any
-          file change.
-        </p>
-      </section>
+      {/* 2. How to Read This Demo Card */}
+      {isDemoMode && (
+        <section
+          aria-label="How to read this demo"
+          className="p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col gap-gutter-xs"
+        >
+          <h2 className="font-title text-title-md text-dark-on-surface">How to read this demo</h2>
+          <p className="font-body text-body-md text-dark-on-surface-variant max-w-prose">
+            This hosted page replays recorded outputs from the real local HermitQA engine with zero backend calls. When
+            running locally (<code className="font-mono text-mono-sm text-dark-on-surface">LIVE</code> mode), HermitQA
+            clones trusted GitHub repos or inspects local workspaces on ephemeral ports (
+            <code className="font-mono text-mono-sm text-dark-on-surface">4100–4199</code>), runs SAST + Playwright DAST
+            + acorn Code Flow Graph, and verifies patches on an isolated port{" "}
+            <code className="font-mono text-mono-sm text-dark-on-surface">4001</code> temp copy before you approve any
+            file change.
+          </p>
+        </section>
+      )}
 
-      {/* 4. Assistant + Latest Audit Verdict Card */}
-      {auditRun && (
-        <>
-          <AssistantPanel
-            auditRun={auditRun}
-            explainMode={explainMode}
-            onChangeExplainMode={onChangeExplainMode}
-            onOpenIssueById={onOpenIssueById}
-          />
+      {/* 3. Audited Projects List */}
+      {projects.length > 0 && (
+        <section aria-label="Audited projects" className="flex flex-col gap-gutter-md">
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <h2 className="font-title text-title-md text-dark-on-surface">Previously Audited Projects</h2>
+            <span className="font-mono text-mono-sm text-dark-on-surface-variant">
+              {projects.length} project{projects.length === 1 ? "" : "s"}
+            </span>
+          </div>
 
-          <section
-            aria-label="Latest audit verdict"
-            className="p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col gap-gutter-md"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-              <div className="flex flex-col gap-gutter-xs">
-                <div className="flex flex-wrap items-center gap-gutter-sm">
-                  <span
-                    role="status"
-                    className={`inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-md ${
-                      auditRun.releaseGate === "DO NOT SHIP"
-                        ? "bg-dark-error-container text-dark-on-error-container"
-                        : "bg-emerald-gate/15 text-emerald-gate border border-emerald-gate/40"
-                    }`}
-                  >
-                    {auditRun.releaseGate}
-                  </span>
-                  <span className="font-title text-title-md text-dark-on-surface">{activeTargetLabel}</span>
-                </div>
-                <p className="font-body text-body-sm text-dark-on-surface-variant tabular-nums">
-                  {auditRun.coverage?.filesScanned ?? 0} files scanned · {auditRun.coverage?.checksRun ?? 0} checks run
-                  · {auditRun.issues?.length ?? 0} findings
-                </p>
-              </div>
+          <div className="flex flex-col gap-gutter-md">
+            {projects.map((proj) => {
+              const run = proj.run;
+              return (
+                <article
+                  key={proj.key}
+                  className="p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col gap-gutter-md"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <div className="flex flex-wrap items-center gap-gutter-sm">
+                        <span
+                          role="status"
+                          className={`inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-md ${
+                            run.releaseGate === "DO NOT SHIP"
+                              ? "bg-dark-error-container text-dark-on-error-container"
+                              : "bg-emerald-gate/15 text-emerald-gate border border-emerald-gate/40"
+                          }`}
+                        >
+                          {run.releaseGate}
+                        </span>
+                        <span className="font-title text-title-md text-dark-on-surface">{proj.label}</span>
+                      </div>
+                      <p className="font-body text-body-sm text-dark-on-surface-variant tabular-nums">
+                        {run.coverage?.filesScanned ?? 0} files scanned · {run.coverage?.checksRun ?? 0} checks run ·{" "}
+                        {run.issues?.length ?? 0} findings
+                      </p>
+                    </div>
 
-              <button
-                type="button"
-                onClick={onOpenProjectDashboard}
-                className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-gradient-to-r from-royal-purple to-dark-secondary-container text-white font-label text-label-lg transition-opacity duration-state-change ease-state-change hover:opacity-90"
-              >
-                <span>Open Project Dashboard</span>
-                <span className="material-symbols-outlined text-title-md" aria-hidden="true">
-                  arrow_forward
-                </span>
-              </button>
-            </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenProject(proj)}
+                      className="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-gradient-to-r from-royal-purple to-dark-secondary-container text-white font-label text-label-lg transition-opacity duration-state-change ease-state-change hover:opacity-90"
+                    >
+                      <span>Open Project Dashboard</span>
+                      <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+                        arrow_forward
+                      </span>
+                    </button>
+                  </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
-              <div className="p-gutter-md rounded bg-obsidian-rail border border-obsidian-border flex flex-col gap-gutter-xs">
-                <span className="font-headline text-headline-lg text-crimson-blocker tabular-nums">
-                  {auditRun.summary?.critical ?? 0}
-                </span>
-                <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
-                  Critical
-                </span>
-              </div>
-              <div className="p-gutter-md rounded bg-obsidian-rail border border-obsidian-border flex flex-col gap-gutter-xs">
-                <span className="font-headline text-headline-lg text-amber-warning tabular-nums">
-                  {auditRun.summary?.high ?? 0}
-                </span>
-                <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
-                  High
-                </span>
-              </div>
-              <div className="p-gutter-md rounded bg-obsidian-rail border border-obsidian-border flex flex-col gap-gutter-xs">
-                <span className="font-headline text-headline-lg text-dark-on-surface-variant tabular-nums">
-                  {auditRun.summary?.medium ?? 0}
-                </span>
-                <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
-                  Medium
-                </span>
-              </div>
-            </div>
-          </section>
-        </>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md">
+                    <div className="p-gutter-md rounded bg-obsidian-rail border border-obsidian-border flex flex-col gap-gutter-xs">
+                      <span className="font-headline text-headline-lg text-crimson-blocker tabular-nums">
+                        {run.summary?.critical ?? 0}
+                      </span>
+                      <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
+                        Critical
+                      </span>
+                    </div>
+                    <div className="p-gutter-md rounded bg-obsidian-rail border border-obsidian-border flex flex-col gap-gutter-xs">
+                      <span className="font-headline text-headline-lg text-amber-warning tabular-nums">
+                        {run.summary?.high ?? 0}
+                      </span>
+                      <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
+                        High
+                      </span>
+                    </div>
+                    <div className="p-gutter-md rounded bg-obsidian-rail border border-obsidian-border flex flex-col gap-gutter-xs">
+                      <span className="font-headline text-headline-lg text-dark-on-surface-variant tabular-nums">
+                        {run.summary?.medium ?? 0}
+                      </span>
+                      <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
+                        Medium
+                      </span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
       )}
     </div>
   );

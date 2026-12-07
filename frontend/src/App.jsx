@@ -49,6 +49,7 @@ export default function App() {
   const [repoJobStep, setRepoJobStep] = useState("");
   const [repoJobError, setRepoJobError] = useState("");
   const [pdfExporting, setPdfExporting] = useState(false);
+  const [projectsList, setProjectsList] = useState([]);
   const graphContainerRef = useRef(null);
 
   async function loadRecordedRun(filePath, mode) {
@@ -320,6 +321,46 @@ export default function App() {
   useEffect(() => {
     if (IS_DEMO_MODE) {
       loadDemoTarget("sample");
+      Promise.all([
+        fetch("./demo/run-001.json", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch("./demo/repos/flawed-repo/run.json", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]).then(([sampleRun, repoRun]) => {
+        const list = [];
+        if (sampleRun) {
+          list.push({ key: "sample", target: "sample", label: "Sample app (demo-app)", run: sampleRun });
+        }
+        if (repoRun) {
+          const sha = repoRun?.repo?.commit ? String(repoRun.repo.commit).slice(0, 7) : "4ee7d0c";
+          list.push({
+            key: "mock-repo",
+            target: "mock-repo",
+            label: `b7kch/HermitQA-flawed_repo @ ${sha}`,
+            run: repoRun,
+          });
+        }
+        setProjectsList(list);
+      });
+    } else {
+      fetch(`${API_BASE}/api/history`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then((hist) => {
+          if (Array.isArray(hist) && hist.length > 0) {
+            const list = [...hist].reverse().map((run, idx) => ({
+              key: run.runId || `hist-${idx}`,
+              target: null,
+              label: run.repo?.url
+                ? `${run.repo.url.replace("https://github.com/", "")} @ ${String(run.repo.commit || "").slice(0, 7)}`
+                : run.folderPath || run.targetUrl || "Local workspace",
+              run,
+            }));
+            setProjectsList(list);
+          }
+        })
+        .catch(() => {});
     }
   }, []);
 
@@ -421,6 +462,34 @@ export default function App() {
     }
   }
 
+  async function handleOpenProject(proj) {
+    if (IS_DEMO_MODE && proj.target) {
+      if (proj.target !== demoTarget) {
+        await loadDemoTarget(proj.target);
+      }
+      setActiveView("project");
+      return;
+    }
+    if (proj.run) {
+      setAuditRun(proj.run);
+    }
+    setActiveView("project");
+  }
+
+  const displayedProjects = IS_DEMO_MODE
+    ? projectsList
+    : auditRun
+    ? [
+        {
+          key: auditRun.runId || "current",
+          target: null,
+          label: activeTargetLabel,
+          run: auditRun,
+        },
+        ...projectsList.filter((p) => p.run?.runId !== auditRun.runId),
+      ]
+    : projectsList;
+
   return (
     <>
       <AppShell
@@ -460,17 +529,8 @@ export default function App() {
         {activeView === "main" ? (
           <MainDashboard
             isDemoMode={IS_DEMO_MODE}
-            demoTarget={demoTarget}
-            onSelectDemoTarget={loadDemoTarget}
-            auditRun={auditRun}
-            activeTargetLabel={activeTargetLabel}
-            explainMode={explainMode}
-            onChangeExplainMode={setExplainMode}
-            onOpenIssueById={(id) => {
-              const found = (auditRun?.issues || []).find((i) => i.id === id);
-              if (found) setSelectedIssue(found);
-            }}
-            onOpenProjectDashboard={() => setActiveView("project")}
+            projects={displayedProjects}
+            onOpenProject={handleOpenProject}
             onRunRepoAudit={runRepoAudit}
             onRunLiveAudit={runLiveAudit}
             loading={loading}
