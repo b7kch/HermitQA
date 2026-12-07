@@ -13,6 +13,7 @@ test("MCP server exposes 4 tools and hermitqa_audit audits ./demo-app over stdio
     command: process.execPath,
     args: [MCP_SERVER],
     cwd: ROOT_DIR,
+    env: { ...process.env, HERMITQA_NO_HISTORY: "1" },
     stderr: "pipe",
   });
 

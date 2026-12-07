@@ -203,7 +203,9 @@ async function auditWorkspace({ folderPath, targetUrl }) {
     },
   });
 
-  appendHistory(auditRun);
+  if (process.env.HERMITQA_NO_HISTORY !== "1") {
+    appendHistory(auditRun);
+  }
   return { auditRun, flowGraph };
 }
 
