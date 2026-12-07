@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import VerdictHeader from "./VerdictHeader";
 import AssistantPanel from "./AssistantPanel";
 import FindingsTable from "./FindingsTable";
@@ -26,6 +26,16 @@ export default function ProjectDashboard({
   graphContainerRef,
 }) {
   const [copiedId, setCopiedId] = useState(null);
+  const [lightboxShot, setLightboxShot] = useState(null);
+
+  useEffect(() => {
+    if (!lightboxShot) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setLightboxShot(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightboxShot]);
 
   const issues = auditRun?.issues || [];
   const sastIssues = issues.filter((i) => i.engine === "SAST" || i.evidenceType === "PATTERN_MATCH");
@@ -382,11 +392,24 @@ export default function ProjectDashboard({
                 <div className="p-gutter-sm rounded bg-obsidian-canvas border border-crimson-blocker/60 flex flex-col items-start gap-gutter-xs">
                   <span className="font-mono text-mono-sm text-crimson-blocker">Before (Recorded)</span>
                   {activeBug.beforeScreenshot ? (
-                    <img
-                      src={activeBug.beforeScreenshot}
-                      alt={`${activeBug.title} before`}
-                      className="w-full rounded border border-obsidian-border object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxShot({
+                          src: activeBug.beforeScreenshot,
+                          alt: `${activeBug.title} before`,
+                          caption: `Before (Recorded) — ${activeBug.title}`,
+                        })
+                      }
+                      className="w-full text-left cursor-zoom-in rounded border border-obsidian-border hover:border-royal-purple transition-colors overflow-hidden"
+                      title="Click to enlarge screenshot"
+                    >
+                      <img
+                        src={activeBug.beforeScreenshot}
+                        alt={`${activeBug.title} before`}
+                        className="w-full object-cover"
+                      />
+                    </button>
                   ) : (
                     <span className="font-body text-body-sm text-dark-on-surface-variant">
                       {activeSim?.checkBefore || activeBug.evidence || "Static pattern detected."}
@@ -397,11 +420,24 @@ export default function ProjectDashboard({
                 <div className="p-gutter-sm rounded bg-obsidian-canvas border border-emerald-gate/60 flex flex-col items-start gap-gutter-xs">
                   <span className="font-mono text-mono-sm text-emerald-gate">After (Verified)</span>
                   {activeSim?.afterScreenshot ? (
-                    <img
-                      src={activeSim.afterScreenshot}
-                      alt={`${activeBug.title} after`}
-                      className="w-full rounded border border-obsidian-border object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLightboxShot({
+                          src: activeSim.afterScreenshot,
+                          alt: `${activeBug.title} after`,
+                          caption: `After (Verified) — ${activeBug.title}`,
+                        })
+                      }
+                      className="w-full text-left cursor-zoom-in rounded border border-obsidian-border hover:border-royal-purple transition-colors overflow-hidden"
+                      title="Click to enlarge screenshot"
+                    >
+                      <img
+                        src={activeSim.afterScreenshot}
+                        alt={`${activeBug.title} after`}
+                        className="w-full object-cover"
+                      />
+                    </button>
                   ) : (
                     <span className="font-body text-body-sm text-dark-on-surface-variant">
                       {activeSim?.checkAfter || activeBug.fixCodeSnippet || "Guard / patch applied cleanly."}
@@ -478,11 +514,24 @@ export default function ProjectDashboard({
                           {sim.beforeScreenshot && (
                             <div className="flex flex-col gap-1">
                               <span className="font-mono text-label-sm text-crimson-blocker">Before</span>
-                              <img
-                                src={sim.beforeScreenshot}
-                                alt={`${key} before`}
-                                className="w-full rounded border border-crimson-blocker/50"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightboxShot({
+                                    src: sim.beforeScreenshot,
+                                    alt: `${key} before`,
+                                    caption: `Before — ${matchedIss ? matchedIss.title : key}`,
+                                  })
+                                }
+                                className="w-full text-left cursor-zoom-in rounded border border-crimson-blocker/50 hover:border-royal-purple transition-colors overflow-hidden"
+                                title="Click to enlarge screenshot"
+                              >
+                                <img
+                                  src={sim.beforeScreenshot}
+                                  alt={`${key} before`}
+                                  className="w-full"
+                                />
+                              </button>
                             </div>
                           )}
                           {sim.afterScreenshot && (
@@ -490,11 +539,24 @@ export default function ProjectDashboard({
                               <span className="font-mono text-label-sm text-royal-violet">
                                 After (Simulated Preview)
                               </span>
-                              <img
-                                src={sim.afterScreenshot}
-                                alt={`${key} after simulated`}
-                                className="w-full rounded border border-royal-purple/50"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setLightboxShot({
+                                    src: sim.afterScreenshot,
+                                    alt: `${key} after simulated`,
+                                    caption: `After (Simulated Preview) — ${matchedIss ? matchedIss.title : key}`,
+                                  })
+                                }
+                                className="w-full text-left cursor-zoom-in rounded border border-royal-purple/50 hover:border-royal-violet transition-colors overflow-hidden"
+                                title="Click to enlarge screenshot"
+                              >
+                                <img
+                                  src={sim.afterScreenshot}
+                                  alt={`${key} after simulated`}
+                                  className="w-full"
+                                />
+                              </button>
                             </div>
                           )}
                         </div>
@@ -617,6 +679,45 @@ export default function ProjectDashboard({
           </div>
         </article>
       </section>
+
+      {/* Enlarged Screenshot Lightbox Modal */}
+      {lightboxShot && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Enlarged screenshot preview"
+          onClick={() => setLightboxShot(null)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-5xl w-full rounded-lg bg-obsidian-surface border border-obsidian-border-strong p-4 flex flex-col gap-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-mono text-mono-sm text-dark-on-surface truncate">
+                {lightboxShot.caption}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxShot(null)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-obsidian-elevated border border-obsidian-border text-label-md text-dark-on-surface hover:border-royal-purple shrink-0"
+              >
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  close
+                </span>
+                <span>Close</span>
+              </button>
+            </div>
+            <div className="w-full flex items-center justify-center bg-obsidian-canvas rounded border border-obsidian-border p-2 overflow-auto max-h-[80vh]">
+              <img
+                src={lightboxShot.src}
+                alt={lightboxShot.alt}
+                className="max-w-full max-h-[75vh] object-contain rounded"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
