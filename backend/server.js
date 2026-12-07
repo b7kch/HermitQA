@@ -126,13 +126,35 @@ function mergeIssues(sastIssues, dastIssues) {
   return [...remainingSast, ...mergedDast];
 }
 
-function buildAuditRun({ runId, targetUrl, folderPath, resolvedFolder, sastResult, dastResult, repo }) {
+function buildAuditRun({
+  runId,
+  targetUrl,
+  folderPath,
+  resolvedFolder,
+  sastResult,
+  dastResult,
+  flowGraph: prebuiltGraph,
+  timings,
+  repo,
+}) {
   const combinedIssues = mergeIssues(sastResult.issues, dastResult.issues).map((issue, idx) => ({
     id: `iss_${String(idx + 1).padStart(3, "0")}`,
     ...issue,
   }));
 
-  const flowGraph = buildFlowGraph(resolvedFolder, combinedIssues);
+  let flowGraph;
+  if (prebuiltGraph) {
+    flowGraph = {
+      nodes: prebuiltGraph.nodes.map((n) => ({ ...n, issueIds: [] })),
+      edges: prebuiltGraph.edges,
+      skippedFiles: prebuiltGraph.skippedFiles,
+    };
+    const { mapIssuesToGraph } = require("./engines/flowGraph");
+    mapIssuesToGraph(flowGraph, combinedIssues);
+  } else {
+    flowGraph = buildFlowGraph(resolvedFolder, combinedIssues);
+  }
+
   const mappedIssues = combinedIssues.map((iss) => {
     const matchedNode = flowGraph.nodes.find((n) => n.issueIds.includes(iss.id));
     return matchedNode ? { ...iss, graphNodeId: matchedNode.id } : iss;
@@ -169,6 +191,9 @@ function buildAuditRun({ runId, targetUrl, folderPath, resolvedFolder, sastResul
     recommendedOrder,
   };
 
+  if (timings) {
+    auditRun.timings = timings;
+  }
   if (repo) {
     auditRun.repo = repo;
   }
@@ -488,17 +513,40 @@ app.post("/api/audit", async (req, res) => {
   }
 
   try {
-    const runId = `run_${Date.now()}`;
-    const sastResult = runSast(validation.resolvedFolder);
+    const totalStart = Date.now();
+    const runId = `run_${totalStart}`;
+
+    const [sastTimed, graphTimed] = await Promise.all([
+      Promise.resolve().then(() => {
+        const t0 = Date.now();
+        const res = runSast(validation.resolvedFolder);
+        return { res, ms: Date.now() - t0 };
+      }),
+      Promise.resolve().then(() => {
+        const t0 = Date.now();
+        const res = buildFlowGraph(validation.resolvedFolder, []);
+        return { res, ms: Date.now() - t0 };
+      }),
+    ]);
+
+    const dastStart = Date.now();
     const dastResult = await runDast(validation.targetUrl, runId);
+    const dastMs = Date.now() - dastStart;
 
     const { auditRun } = buildAuditRun({
       runId,
       targetUrl: validation.targetUrl,
       folderPath,
       resolvedFolder: validation.resolvedFolder,
-      sastResult,
+      sastResult: sastTimed.res,
       dastResult,
+      flowGraph: graphTimed.res,
+      timings: {
+        sastMs: sastTimed.ms,
+        flowGraphMs: graphTimed.ms,
+        dastMs,
+        totalMs: Date.now() - totalStart,
+      },
     });
 
     appendHistory(auditRun);
