@@ -46,12 +46,18 @@ export default function FindingDrawer({
   }, [issue?.id]);
 
   useEffect(() => {
-    if (!issue) return;
+    if (!issue) return undefined;
+    const prevFocus = document.activeElement;
     const onKeyDown = (e) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (prevFocus && typeof prevFocus.focus === "function") {
+        prevFocus.focus();
+      }
+    };
   }, [issue, onClose]);
 
   if (!issue) return null;

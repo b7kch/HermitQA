@@ -421,6 +421,13 @@ export default function App() {
         />
 
         <main className="flex-1 min-w-0 p-4 sm:p-6 flex flex-col gap-5 text-left">
+          <div className="sr-only" aria-live="polite">
+            {loading
+              ? "Running HermitQA audit..."
+              : auditRun
+              ? `Audit complete: ${auditRun.releaseGate}, ${auditRun.issues?.length ?? 0} findings.`
+              : ""}
+          </div>
           {warning && (
             <div role="status" className="card px-4 py-3 text-xs sm:text-sm" style={{ color: "var(--high)" }}>
               {warning}

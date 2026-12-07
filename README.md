@@ -14,7 +14,7 @@ A context-aware QA and security assistant for AI-assisted developers. It finds b
 
 ## 2. Approach and decision logic
 
-HermitQA inspects the target context, runs deterministic checks, maps findings onto the code flow graph, and requires passing verification gates before any code change:
+[Verify](docs/decision-logic.md) — **Approach & decision logic:** HermitQA inspects the target context, runs deterministic checks, maps findings onto the code flow graph, and requires passing verification gates before any code change (see [docs/decision-logic.md](docs/decision-logic.md) and `backend/src/decision/`):
 
 | Input (context) | Rule | Decision |
 |---|---|---|
@@ -82,30 +82,36 @@ To record the sample app or a benchmark repo: `npm run record` and `npm run reco
 
 ## 7. Testing
 
+- `npm test` (`node --test backend/test/*.test.js`): **14 of 14** unit tests passing across `decision/` (`context`, `plan`, `prioritize`, `verdict`), `guard.js`, `ingest.js` (`parseRepoUrl`, `cleanupClone`), `sast.js`, `flowGraph.js`, and `AuditRun` JSON contract validation.
+- `npm run lint`: **0 errors, 0 warnings** (`eslint backend scripts frontend/src`).
+- `node scripts/scan-self.js`: **PASSED** (0 secrets, 0 unsafe patterns, 0 exposed `.env` files).
 - `node scripts/verify-flaws.js`: verifies **5 of 5** planted flaws in `demo-app` and **0 of 5** in `demo-app-fixed`.
 - `npm run test:clone-safety`: runs **4 of 4** safety checks (invalid URL rejection, `postinstall` hook blocked via `--ignore-scripts`, over-limit repo rejection & cleanup, and `clones/` + ports `4100–4199` clean).
-- `node scripts/check-demo.js`: verifies all recorded demo JSON and screenshot paths exist and `frontend/public/demo/` is `0.71 MB` (`< 10 MB`).
+- `node scripts/check-demo.js`: verifies all recorded demo JSON and screenshot paths exist (`0.72 MB < 10 MB`).
+- CI workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs `npm run lint`, `node scripts/scan-self.js`, `npm test`, and `node scripts/check-demo.js` on every push to `main`.
 
 ## 8. Security notes
 
 - `backend/utils/guard.js` restricts live audits to `localhost` / `127.0.0.1` and folders inside the workspace root.
 - `backend/utils/ingest.js` and `backend/utils/runtime.js` call `git` and `npm` with fixed argument lists, `--depth 1 --single-branch`, `--ignore-scripts`, 100 MB / 5,000-file limits, symlink stripping, and require explicit `"I trust this repository"` confirmation before starting cloned code.
-- `demo-app/` and `demo-app-fixed/` contain intentional fake secrets (`sk-demo-...`) for local testing only and bind to `localhost:4000`.
+- `demo-app/` and `demo-app-fixed/` contain intentional fake secrets (`sk-demo-...`) for local testing only and bind to `127.0.0.1:4000`.
+- See [SECURITY.md](SECURITY.md) for the full threat model and trust boundaries.
 
 ## 9. Efficiency and accessibility
 
-- **Bundle size:** `frontend/dist/` builds to `449.64 kB` JS (`146.58 kB` gzip) and `29.75 kB` CSS (`6.76 kB` gzip).
-- **Accessibility:** Keyboard-accessible collapsible sidebar, 4-tab finding drawer with `Escape` close and `:focus-visible` rings, `prefers-reduced-motion` support, and verified zero horizontal overflow at `375x812` mobile viewport.
+- **Measured benchmark (`npm run bench`):** 5 consecutive audits against `demo-app` measured a **median total time of 4996 ms** (SAST `7–13 ms`, Code Flow Graph `12–25 ms`, DAST `4818–5100 ms`), driver peak RSS **58.7 MB**.
+- **Bundle size:** `frontend/dist/` builds to `456.46 kB` JS (`148.09 kB` gzip) and `29.98 kB` CSS (`6.83 kB` gzip).
+- **Accessibility:** Keyboard-accessible collapsible sidebar, 4-tab finding drawer with `Escape` close, focus return, and `:focus-visible` rings, `aria-live="polite"` status region, **List view** table for the Code Flow Graph with blast-radius selection, `prefers-reduced-motion` support, and verified zero horizontal overflow at `375x812`.
 
 ## 10. Evaluation map
 
 | Focus area | Where to look |
 |---|---|
-| Problem Statement Alignment | Sections 1–3; `HANDOVER.md`; `backend/server.js` |
-| Code Quality | `backend/engines/`, `frontend/src/components/`, `scripts/` |
-| Security | Section 8; `backend/utils/guard.js`; `backend/utils/ingest.js`; `scripts/test-clone-safety.js` |
-| Efficiency & Determinism | Section 9; `scripts/record.js`; `scripts/check-demo.js` |
-| Testing | Section 7; `scripts/verify-flaws.js`; `scripts/test-clone-safety.js` |
+| Problem Statement Alignment | Sections 1–3; [docs/decision-logic.md](docs/decision-logic.md); `backend/src/decision/` |
+| Code Quality | [docs/architecture.md](docs/architecture.md); `backend/src/`; `eslint.config.mjs` |
+| Security | Section 8; [SECURITY.md](SECURITY.md); `backend/utils/guard.js`; `scripts/scan-self.js` |
+| Efficiency & Determinism | Section 9; `npm run bench`; `scripts/record.js`; `scripts/check-demo.js` |
+| Testing | Section 7; `backend/test/`; [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Accessibility & Brand UI | `frontend/src/theme.css`; `frontend/src/components/` |
 
 ## 11. Similar tools

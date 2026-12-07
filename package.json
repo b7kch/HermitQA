@@ -14,7 +14,8 @@
     "build": "npm --prefix frontend run build",
     "lint": "eslint backend scripts frontend/src",
     "format": "prettier --write \"backend/**/*.js\" \"frontend/src/**/*.{js,jsx}\" \"scripts/*.js\"",
-    "bench": "node scripts/bench.js"
+    "bench": "node scripts/bench.js",
+    "test": "node --test backend/test/*.test.js"
   },
   "dependencies": {
     "@sparticuz/chromium": "^131.0.1",

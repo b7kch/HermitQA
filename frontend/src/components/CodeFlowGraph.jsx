@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ReactFlow, Background, Controls, MarkerType } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 
@@ -46,6 +46,7 @@ export default function CodeFlowGraph({
   onSelectNode,
   onOpenIssue,
 }) {
+  const [viewMode, setViewMode] = useState("graph");
   const nodes = graphData?.nodes || [];
   const edges = graphData?.edges || [];
 
@@ -218,34 +219,131 @@ export default function CodeFlowGraph({
             Click any node to inspect blast radius or open its finding
           </span>
         )}
+
+        <div className="flex items-center gap-1" role="group" aria-label="Graph display mode">
+          <button
+            type="button"
+            onClick={() => setViewMode("graph")}
+            className="rounded px-2.5 py-1 text-[11px] font-medium"
+            style={{
+              backgroundColor: viewMode === "graph" ? "var(--bg-2)" : "var(--bg-0)",
+              border: viewMode === "graph" ? "1px solid var(--v-400)" : "1px solid #27272A",
+              color: viewMode === "graph" ? "var(--text-1)" : "var(--text-2)",
+            }}
+          >
+            Graph view
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            className="rounded px-2.5 py-1 text-[11px] font-medium"
+            style={{
+              backgroundColor: viewMode === "list" ? "var(--bg-2)" : "var(--bg-0)",
+              border: viewMode === "list" ? "1px solid var(--v-400)" : "1px solid #27272A",
+              color: viewMode === "list" ? "var(--text-1)" : "var(--text-2)",
+            }}
+          >
+            List view
+          </button>
+        </div>
       </div>
 
-      <div
-        className="w-full h-[460px] sm:h-[560px] rounded-xl overflow-hidden"
-        style={{
-          backgroundColor: "var(--bg-canvas)",
-          border: "1px solid var(--border-subtle)",
-        }}
-      >
-        <ReactFlow
-          nodes={rfNodes}
-          edges={rfEdges}
-          fitView
-          minZoom={0.35}
-          maxZoom={1.6}
-          onNodeClick={(_, rfNode) => {
-            onSelectNode(rfNode.id);
-            const raw = nodes.find((n) => n.id === rfNode.id);
-            if (raw?.issueIds?.length > 0 && onOpenIssue) {
-              const matched = (issues || []).find((i) => i.id === raw.issueIds[0]);
-              if (matched) onOpenIssue(matched);
-            }
+      {viewMode === "graph" ? (
+        <div
+          className="w-full h-[460px] sm:h-[560px] rounded-xl overflow-hidden"
+          style={{
+            backgroundColor: "var(--bg-canvas)",
+            border: "1px solid var(--border-subtle)",
           }}
         >
-          <Background color="#27272A" gap={20} />
-          <Controls />
-        </ReactFlow>
-      </div>
+          <ReactFlow
+            nodes={rfNodes}
+            edges={rfEdges}
+            fitView
+            minZoom={0.35}
+            maxZoom={1.6}
+            onNodeClick={(_, rfNode) => {
+              onSelectNode(rfNode.id);
+              const raw = nodes.find((n) => n.id === rfNode.id);
+              if (raw?.issueIds?.length > 0 && onOpenIssue) {
+                const matched = (issues || []).find((i) => i.id === raw.issueIds[0]);
+                if (matched) onOpenIssue(matched);
+              }
+            }}
+          >
+            <Background color="#27272A" gap={20} />
+            <Controls />
+          </ReactFlow>
+        </div>
+      ) : (
+        <div
+          className="rounded-xl overflow-x-auto p-3"
+          style={{
+            backgroundColor: "var(--bg-0)",
+            border: "1px solid #27272A",
+          }}
+        >
+          <table className="w-full text-left text-xs border-collapse" aria-label="Code flow graph nodes">
+            <thead>
+              <tr style={{ color: "var(--text-3)", borderBottom: "1px solid #27272A" }}>
+                <th className="py-2 pr-3 font-semibold">Node</th>
+                <th className="py-2 pr-3 font-semibold">Kind</th>
+                <th className="py-2 pr-3 font-semibold">Location</th>
+                <th className="py-2 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {nodes.map((n) => {
+                const inBlast = !selectedNodeId || upstreamNodes.has(n.id);
+                const isIssue = n.status === "finding" || n.status === "crash";
+                return (
+                  <tr
+                    key={n.id}
+                    style={{
+                      opacity: inBlast ? 1 : 0.4,
+                      borderBottom: "1px solid rgba(39, 39, 42, 0.6)",
+                    }}
+                  >
+                    <td className="py-2 pr-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectNode(n.id);
+                          if (n.issueIds?.length > 0 && onOpenIssue) {
+                            const matched = (issues || []).find((i) => i.id === n.issueIds[0]);
+                            if (matched) onOpenIssue(matched);
+                          }
+                        }}
+                        className="font-mono font-semibold underline text-left"
+                        style={{ color: selectedNodeId === n.id ? "var(--v-300)" : "var(--text-1)" }}
+                      >
+                        {n.label}
+                      </button>
+                    </td>
+                    <td className="py-2 pr-3 font-mono" style={{ color: "var(--text-2)" }}>
+                      {n.kind}
+                    </td>
+                    <td className="py-2 pr-3 font-mono" style={{ color: "var(--text-3)" }}>
+                      {n.file ? `${n.file}:${n.line}` : "—"}
+                    </td>
+                    <td className="py-2">
+                      <span
+                        className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
+                        style={{
+                          color: isIssue ? "var(--crit)" : "var(--ok)",
+                          backgroundColor: isIssue ? "var(--crit-bg)" : "var(--ok-bg)",
+                        }}
+                      >
+                        {isIssue ? `${n.issueIds.length} issue(s)` : "ok"}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

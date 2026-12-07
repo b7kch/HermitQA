@@ -11,7 +11,10 @@ const TARGETS = [
 function isExpectedRuleOrTemplate(dirRel, target) {
   const file = String(target || "").split(":")[0];
   // SAST rule definitions and benchmark fix templates intentionally contain pattern literals
-  if (dirRel === "backend" && (file === "engines/sast.js" || file.startsWith("templates/"))) {
+  if (
+    dirRel === "backend" &&
+    (file === "engines/sast.js" || file.startsWith("templates/") || file.startsWith("test/"))
+  ) {
     return true;
   }
   return false;

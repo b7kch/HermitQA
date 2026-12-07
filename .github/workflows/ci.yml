@@ -1,0 +1,22 @@
+name: HermitQA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci --ignore-scripts
+      - run: npm --prefix backend ci --ignore-scripts
+      - run: npm run lint
+      - run: node scripts/scan-self.js
+      - run: npm test
+      - run: node scripts/check-demo.js
