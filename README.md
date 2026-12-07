@@ -1,10 +1,27 @@
 # HermitQA
 
-![HermitQA](frontend/public/brand/hermitqa-logo.png)
+<img src="frontend/public/brand/hermitqa-logo.png" alt="HermitQA" width="180" />
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-hermit--qa.vercel.app-8B5CF6?style=flat-square)](https://hermit-qa.vercel.app)
+[![Benchmark Repo](https://img.shields.io/badge/Benchmark-HermitQA--flawed__repo-10B981?style=flat-square)](https://github.com/b7kch/HermitQA-flawed_repo)
+[![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![DAST](https://img.shields.io/badge/DAST-Playwright-2EAD33?style=flat-square)](https://playwright.dev/)
 
 **Live Hosted Demo:** https://hermit-qa.vercel.app
 
-HermitQA runs deterministic QA and security checks on a web app, maps findings onto an AST-parsed **Code Flow Graph**, previews fixes in-browser, and verifies patches on an isolated temp copy through six ordered gates before touching your project.
+HermitQA runs deterministic QA and OWASP-aligned security checks on a web app, maps findings onto an AST-parsed **Code Flow Graph**, previews fixes in-browser, and verifies patches on an isolated temp copy through six ordered gates before touching your project.
+
+```mermaid
+flowchart LR
+    A[Local App / GitHub Clone] --> B[Guard & Workspace Lock]
+    B --> C1[SAST: Disk Rules]
+    B --> C2[DAST: Playwright]
+    B --> C3[AST Graph: acorn]
+    C1 & C2 & C3 --> D[Dedupe & Release Verdict]
+    D --> E[Simulated Fix Preview]
+    E --> F[Temp-Copy Verify :4001\n6 Ordered Gates]
+    F --> G[Human Approval & Backup]
+```
 
 ## Live Mode vs. Hosted Demo
 
@@ -44,6 +61,9 @@ npm run test:clone-safety
 # Re-record sample app runs, flow graphs, previews, and gate verifications
 npm run record
 
+# Clone, audit, verify, and record an independent GitHub benchmark repo for DEMO mode
+npm run record:repo -- https://github.com/b7kch/HermitQA-flawed_repo
+
 # Verify all recorded demo JSON & screenshot paths (< 10 MB)
 node scripts/check-demo.js
 
@@ -53,24 +73,28 @@ VITE_DEMO_MODE=true npm run build
 
 ## What It Checks & Benchmark Coverage
 
-**Checks:**
+### Core Engines
 1. **SAST (`PATTERN_MATCH`):** Hardcoded secrets (`sk-`, `AIza`, `ghp_`), exposed `.env`, suspicious filenames, JS/JSON syntax errors, and unsafe `innerHTML =` / `eval(` sinks.
 2. **DAST (`VERIFIED_RUNTIME`):** Missing `Content-Security-Policy` / `X-Frame-Options` headers and wildcard `Access-Control-Allow-Origin: *`, empty-form fuzzing for HTTP `500` crashes and leaked stack traces, safe canary DOM XSS (`<img src=x onerror="window.__XSS_HIT=true">`), and `375x812` mobile horizontal overflow.
 3. **Code Flow Graph:** Static AST parsing (`acorn`) mapping routes, functions, imports, client `fetch()` calls, blast radius, and unresolved dynamic calls (dashed edges).
 4. **Fix Verification:** In-browser **Simulated preview** (`virtualFix.js`) plus isolated port `4001` temp-copy re-audit (`realVerify.js`) enforcing `patch_valid`, `syntax`, `app_boots`, `bug_gone`, `no_regressions`, and `behavior_preserved`.
 
-**Validated on two apps:**
-- **`demo-app` (5 planted flaws):** 5/5 detected (`DO NOT SHIP`); `demo-app-fixed` passes 0/5 (`NO BLOCKERS DETECTED`).
-- **`hermitqa-mock-notes` (7 planted items):** 5 core flaws + 1 expected `eval()` pattern-match false alarm detected, 1 authorization/ownership gap (`GET /api/notes/:id`) documented as an expected miss under *Not checked*; curated patches pass 6/6 gates and a deliberately bad patch is rejected at `behavior_preserved`.
+### Benchmark Validation
 
-**Limitations:**
-- `NO BLOCKERS DETECTED` means no blockers were found by these checks, not a security guarantee.
+| Target App | Planted Scope | Detection Outcome | Verification & Gate Result |
+| :--- | :--- | :--- | :--- |
+| **`demo-app`** (Built-in) | 5 planted flaws | **5/5** detected (`DO NOT SHIP`); `demo-app-fixed` passes **0/5** (`NO BLOCKERS DETECTED`) | Curated patches pass **6/6** gates on port `4001` |
+| **[`HermitQA-flawed_repo`](https://github.com/b7kch/HermitQA-flawed_repo)** (Cloned from GitHub) | 7 planted items (5 flaws + 1 benign `eval()` + 1 auth ownership gap) | **5/5** core flaws + **1** expected `eval()` pattern-match false alarm detected; **1** ownership gap (`GET /api/notes/:id`) documented under *Not checked* | Curated patches pass **6/6** gates; deliberately bad patch rejected at `behavior_preserved` |
+
+### Honest Limitations
+- `NO BLOCKERS DETECTED` means no blockers were found by these checks, not a complete security guarantee.
 - Does not test authenticated/login flows or business-logic authorization flaws.
-- Fixes are curated for benchmark templates; for other repos, HermitQA reports findings with reproduce commands and fix prompts.
-- Target guard restricts all scans to `localhost` / `127.0.0.1` and folders inside the workspace root.
+- Automated patches are curated for benchmark templates; for general repositories, HermitQA reports findings with reproducible `curl` commands and fix prompts.
+- Target guard restricts live scans to `localhost` / `127.0.0.1` and folders inside the workspace root.
 
 ## Roadmap
 
-- One-click local patch apply with `.hermitqa-backup/` revert and run-over-run trend history
-- `QA_REPORT.md` and `.cursorrules` export from detected findings
-- Optional untrusted LLM fix proposer gated by deterministic re-audits, plus an MCP server wrapper
+- **HermitQA MCP Server (`stdio`):** Expose `run_audit`, `get_flow_graph`, `preview_fix`, and `verify_fix` as native Model Context Protocol tools for Cursor, VS Code, and Antigravity.
+- **One-Click Local Patch Apply:** Apply verified patches directly with `.hermitqa-backup/` revert support and run-over-run trend history.
+- **Developer Exports:** Generate `QA_REPORT.md` and `.cursorrules` files from detected findings.
+- **Gated LLM Fix Proposer:** Optional AI patch generation strictly verified through the deterministic port `4001` re-audit pipeline.
