@@ -14,13 +14,13 @@ A context-aware QA and security assistant for AI-assisted developers. It finds b
 
 ## 2. Approach and decision logic
 
-[Verify](docs/decision-logic.md) — **Approach & decision logic:** HermitQA inspects the target context, runs deterministic checks, maps findings onto the code flow graph, and requires passing verification gates before any code change (see [docs/decision-logic.md](docs/decision-logic.md) and `backend/src/decision/`):
+HermitQA inspects the target context, runs deterministic checks, maps findings onto the code flow graph, and requires passing verification gates before any code change (see [docs/decision-logic.md](docs/decision-logic.md) and `backend/src/decision/`):
 
 | Input (context) | Rule | Decision |
 |---|---|---|
-| Target URL is not `localhost` / `127.0.0.1`, or folder is outside workspace | `backend/utils/guard.js` (`validateTarget`) | Reject with HTTP `400` before any scan runs |
+| Target URL is not `localhost` / `127.0.0.1`, or folder is outside workspace (`HERMITQA_WORKSPACE`) | `backend/utils/guard.js` (`validateTarget`) | Reject with HTTP `400` before any scan runs |
 | App fails to boot or has no `scripts.start` | `coverage.appBooted === false` | Skip DAST probes; return SAST + Code Flow Graph only with the reason |
-| Finding is `CRITICAL` or `HIGH` | `computeSummaryAndGate` in `backend/server.js` | Set release gate to `DO NOT SHIP` (otherwise `REVIEW NEEDED` on Medium, or `NO BLOCKERS DETECTED`) |
+| Finding is `CRITICAL` or `HIGH` | `evaluateVerdict` in `backend/src/decision/verdict.js` | Set release gate to `DO NOT SHIP` (otherwise `REVIEW NEEDED` on Medium, or `NO BLOCKERS DETECTED`) |
 | Template patch applied to temp copy on `:4001` | 6 ordered gates in `backend/engines/realVerify.js` | Reject on first failure (`patch_valid`, `syntax`, `app_boots`, `bug_gone`, `no_regressions`, `behavior_preserved`) |
 | Hosted environment (`VITE_DEMO_MODE=true`) | Static replay mode in `frontend/src/App.jsx` | Disable cloning and live backend calls; replay recorded JSON from `frontend/public/demo/` |
 
@@ -30,14 +30,17 @@ Folder or GitHub URL → Guard & Workspace Lock → SAST (`backend/engines/sast.
 
 ```mermaid
 flowchart LR
+    M[MCP Client: Claude Code / Desktop] -->|stdio JSON-RPC| MCP[mcp/server.js]
     A[Local App / GitHub Clone] --> B[Guard & Workspace Lock]
-    B --> C1[SAST: Disk Rules]
-    B --> C2[DAST: Playwright]
-    B --> C3[AST Graph: acorn]
+    MCP --> CORE[backend/core/audit.js]
+    B --> CORE
+    CORE --> C1[SAST: Disk Rules]
+    CORE --> C2[DAST: Playwright]
+    CORE --> C3[AST Graph: acorn]
     C1 & C2 & C3 --> D[Dedupe & Release Verdict]
     D --> E[Simulated Fix Preview]
     E --> F[Temp-Copy Verify :4001\n6 Ordered Gates]
-    F --> G[Human Approval]
+    F --> G[Human Approval / PDF Report]
 ```
 
 **Evidence tags:** `VERIFIED_RUNTIME` (**Verified**) means reproduced with a real HTTP request or browser measurement. `PATTERN_MATCH` (**Pattern match**) means a static code pattern matched and needs review.
@@ -51,9 +54,11 @@ flowchart LR
 ## 5. Limitations
 
 - Not a security guarantee: `NO BLOCKERS DETECTED` means no blockers were found by these checks.
-- Login/session flows and business-logic authorization flaws are not covered (`HermitQA-flawed_repo` includes `GET /api/notes/:id` as a documented expected miss under *Not checked*).
-- The Code Flow Graph uses static `acorn` parsing and draws unresolvable dynamic calls (such as `exporters[format]`) as dashed `resolved: false` edges.
-- The hosted site replays recorded runs; GitHub cloning and live audits run locally only.
+- **Host execution of cloned repos:** When running locally, a cloned repository's `npm start` executes on the host machine (the `"I trust this repository"` checkbox is a UI confirmation, not a security boundary). Planned fix: run clone, install, and boot inside Vercel Sandbox microVMs with a restricted network policy.
+- **Language & SAST scope:** JavaScript-only `acorn` AST parsing and pattern-based SAST rules (`innerHTML =`, `eval(`, hardcoded key prefixes, exposed `.env`).
+- **Curated patches & verification concurrency:** Automated `:4001` temp-copy patches are curated templates only (`backend/templates/`), and verification runs one target at a time on fixed port `4001`.
+- **Probe coverage:** No authentication/session flows, CSRF, or SQL/command injection probes (`HermitQA-flawed_repo` includes `GET /api/notes/:id` as a documented expected miss under *Not checked*).
+- **Hosted demo:** The hosted site (`VITE_DEMO_MODE=true`) replays recorded runs; GitHub cloning and live audits run locally only (`process.env.VERCEL` returns `403` on `/api/*`).
 
 ## 6. Run it
 
@@ -77,17 +82,63 @@ npm run audit
 npm --prefix frontend run dev
 ```
 
+To build and serve the combined local app on `http://127.0.0.1:5000`: `npm run build:local` followed by `npm run audit`.  
 To build the static hosted demo: `VITE_DEMO_MODE=true npm run build`.  
 To record the sample app or a benchmark repo: `npm run record` and `npm run record:repo -- https://github.com/b7kch/HermitQA-flawed_repo`.
 
+### MCP integration (Claude Code / Claude Desktop)
+
+HermitQA exposes a local stdio MCP server (`mcp/server.js`) with four read-only/preview/verify tools (no source-writing tools):
+
+- `hermitqa_audit` (`{ folderPath, targetUrl? }`)
+- `hermitqa_flow_graph` (`{ folderPath }`)
+- `hermitqa_preview_fix` (`{ targetUrl, issueType, issueId? }`)
+- `hermitqa_verify_fix` (`{ folderPath, targetUrl, issueType }`)
+
+Optional workspace root override: set `HERMITQA_WORKSPACE=/path/to/projects` (defaults to the HermitQA repository root).
+
+**Claude Code quickstart:**
+
+```bash
+claude mcp add hermitqa -- node /absolute/path/to/HermitQA/mcp/server.js
+```
+
+**Claude Desktop `mcpServers` config:**
+
+```json
+{
+  "mcpServers": {
+    "hermitqa": {
+      "command": "node",
+      "args": ["/absolute/path/to/HermitQA/mcp/server.js"],
+      "env": {
+        "HERMITQA_WORKSPACE": "/absolute/path/to/your/projects"
+      }
+    }
+  }
+}
+```
+
+### CWE / OWASP Mapping
+
+| Issue Type | OWASP (2025) | CWE |
+|---|---|---|
+| `HARDCODED_SECRET` | `OWASP A04:2025` | `CWE-798` |
+| `DOM_XSS` / `innerHTML =` | `OWASP A05:2025` | `CWE-79` |
+| `UNSAFE_PATTERN` (`eval(`) | `OWASP A05:2025` | `CWE-95` |
+| `MISSING_SECURITY_HEADERS` / CORS | `OWASP A02:2025` | `CWE-693` / `CWE-942` |
+| `API_500` (stack trace leak) | `OWASP A10:2025` | `CWE-209` |
+| `EXPOSED_ENV` / `BAD_FILENAME` | `OWASP A02:2025` | `CWE-538` |
+| `SYNTAX_ERROR` | `OWASP A10:2025` | `CWE-20` |
+
 ## 7. Testing
 
-- `npm test` (`node --test backend/test/*.test.js`): **14 of 14** unit tests passing across `decision/` (`context`, `plan`, `prioritize`, `verdict`), `guard.js`, `ingest.js` (`parseRepoUrl`, `cleanupClone`), `sast.js`, `flowGraph.js`, and `AuditRun` JSON contract validation.
-- `npm run lint`: **0 errors, 0 warnings** (`eslint backend scripts frontend/src`).
+- `npm test` (`node --test backend/test/*.test.js`): **19 of 19** unit & integration tests passing across `decision/`, `guard.js` (including `HERMITQA_WORKSPACE`), `ingest.js`, `sast.js`, `flowGraph.js`, `pdfReport.js` HTML escaping, `mcp/server.js` stdio tools, Express API guards (`api.test.js`), and `AuditRun` + `cwe` schema validation.
+- `npm run lint`: **0 errors, 0 warnings** (`eslint backend scripts mcp frontend/src`).
 - `node scripts/scan-self.js`: **PASSED** (0 secrets, 0 unsafe patterns, 0 exposed `.env` files).
 - `node scripts/verify-flaws.js`: verifies **5 of 5** planted flaws in `demo-app` and **0 of 5** in `demo-app-fixed`.
 - `npm run test:clone-safety`: runs **4 of 4** safety checks (invalid URL rejection, `postinstall` hook blocked via `--ignore-scripts`, over-limit repo rejection & cleanup, and `clones/` + ports `4100–4199` clean).
-- `node scripts/check-demo.js`: verifies all recorded demo JSON and screenshot paths exist (`0.72 MB < 10 MB`).
+- `node scripts/check-demo.js`: verifies all recorded demo JSON, screenshot, and PDF paths exist (`2.20 MB < 10 MB`).
 - CI workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml) runs `npm run lint`, `node scripts/scan-self.js`, `npm test`, and `node scripts/check-demo.js` on every push to `main`.
 
 ## 8. Security notes

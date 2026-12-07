@@ -4,7 +4,9 @@
 
 - **Local-only backend:** `backend/server.js` binds to `127.0.0.1:5000`, limits JSON bodies to `100kb`, restricts CORS to local dashboard origins (`localhost:5173`, `127.0.0.1:5173`), sets `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`, and rate-limits `/api/*`.
 - **Target guard (`backend/utils/guard.js`):** All audit and verification endpoints reject any URL whose hostname is not `localhost` or `127.0.0.1`, and reject any folder path resolving outside the workspace root.
-- **Hosted demo (`VITE_DEMO_MODE=true`):** Makes zero backend calls, never clones repositories, and only replays static JSON and screenshots from `frontend/public/demo/`.
+- **Hosted demo (`VITE_DEMO_MODE=true` & `process.env.VERCEL`):** The frontend makes zero backend calls, never clones repositories, and only replays static JSON, screenshots, and `report.pdf` from `frontend/public/demo/`. On the backend, when `process.env.VERCEL` is set, `/api/*` returns HTTP `403` (`"Live audits are disabled on the hosted demo. Run HermitQA locally."`).
+- **Prompt injection via finding text in MCP responses (`mcp/server.js`):** Finding titles and targets originate from untrusted audited code. `hermitqa_audit` caps findings at 15, truncates `title` and `target` to 200 characters, includes an explicit data-only `note`, and exposes zero file-writing tools.
+- **Untrusted HTML in PDF reports (`backend/utils/pdfReport.js`):** All interpolated strings (finding titles, targets, evidence, reproducible commands, debug logs, and node labels) are escaped through a shared `escapeHtml` helper before rendering with headless Chromium.
 
 ## 2. GitHub Clone Safety Rules (`backend/utils/ingest.js`, `backend/utils/runtime.js`)
 

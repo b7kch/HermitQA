@@ -17,10 +17,17 @@ HermitQA is a local-first, deterministic QA and security assistant built around 
 3. **Decision Engine (`backend/src/decision/`):**
    - `context.js`, `plan.js`, `prioritize.js`, and `verdict.js` inspect project context, decide which checks to run or skip, rank findings by impact, and compute the release gate.
 
-4. **Fix Preview & Verification (`backend/engines/virtualFix.js`, `backend/engines/realVerify.js`):**
+4. **Core Service Layer (`backend/core/audit.js`):**
+   - Orchestrates `mergeIssues`, `buildAuditRun`, `readHistory`, `appendHistory`, and `auditWorkspace({ folderPath, targetUrl })` for both the Express API (`backend/server.js`) and the local MCP server (`mcp/server.js`).
+
+5. **Fix Preview, Verification & PDF Export (`backend/engines/virtualFix.js`, `backend/engines/realVerify.js`, `backend/utils/pdfReport.js`):**
    - `virtualFix.js` renders in-browser **Simulated previews** (`page.route`, `page.addScriptTag`, `page.addStyleTag`).
    - `realVerify.js` copies the target to a temp directory, applies exact find/replace patches (`backend/templates/`), boots the copy on port `4001`, and runs 6 ordered verification gates before any human approval.
+   - `pdfReport.js` renders A4 PDF audit reports via Playwright Chromium with HTML escaping (`escapeHtml`) and workspace-guarded screenshot embedding.
 
-5. **Dashboard (`frontend/src/`):**
+6. **Local Stdio MCP Server (`mcp/server.js`):**
+   - Exposes `hermitqa_audit`, `hermitqa_flow_graph`, `hermitqa_preview_fix`, and `hermitqa_verify_fix` over stdio JSON-RPC (`console.log` redirected to `stderr`) with zero source-write tools.
+
+7. **Dashboard (`frontend/src/`):**
    - **DEMO mode (`VITE_DEMO_MODE=true`):** Zero backend calls; replays recorded runs from `frontend/public/demo/`.
-   - **LIVE mode:** Connects to `http://localhost:5000` for local folder and GitHub repo audits.
+   - **LIVE mode:** Connects to `http://localhost:5000` (or same-origin when built via `npm run build:local`) for local folder and GitHub repo audits.
