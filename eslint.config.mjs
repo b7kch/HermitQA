@@ -4,6 +4,7 @@ export default [
       "**/node_modules/**",
       "frontend/dist/**",
       "frontend/public/**",
+      "backend/public/**",
       "backend/screenshots/**",
       "clones/**",
     ],

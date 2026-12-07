@@ -13,7 +13,10 @@ function isExpectedRuleOrTemplate(dirRel, target) {
   // SAST rule definitions and benchmark fix templates intentionally contain pattern literals
   if (
     dirRel === "backend" &&
-    (file === "engines/sast.js" || file.startsWith("templates/") || file.startsWith("test/"))
+    (file === "engines/sast.js" ||
+      file.startsWith("templates/") ||
+      file.startsWith("test/") ||
+      file.startsWith("public/"))
   ) {
     return true;
   }

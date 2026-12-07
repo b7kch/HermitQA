@@ -16,6 +16,7 @@
     "record:repo": "node scripts/record-repo.js",
     "test:clone-safety": "node scripts/test-clone-safety.js",
     "build": "npm --prefix frontend run build",
+    "build:local": "node -e \"const {execSync}=require('child_process'),fs=require('fs');execSync('npm --prefix frontend run build',{stdio:'inherit',env:{...process.env,VITE_DEMO_MODE:'false'}});fs.rmSync('backend/public',{recursive:true,force:true});fs.cpSync('frontend/dist','backend/public',{recursive:true})\"",
     "lint": "eslint backend scripts mcp frontend/src",
     "format": "prettier --write \"backend/**/*.js\" \"frontend/src/**/*.{js,jsx}\" \"scripts/*.js\"",
     "bench": "node scripts/bench.js",

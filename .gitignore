@@ -5,3 +5,4 @@ backend/screenshots/
 backend/data/history.json
 clones/
 backend/clones/
+backend/public/

@@ -5,7 +5,11 @@ import ProjectDashboard from "./components/ProjectDashboard";
 import FindingDrawer from "./components/FindingDrawer";
 
 const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
-const API_BASE = IS_DEMO_MODE ? "" : "http://localhost:5000";
+const API_BASE = IS_DEMO_MODE
+  ? ""
+  : typeof window !== "undefined" && (window.location.port === "5173" || window.location.port === "4173")
+  ? "http://localhost:5000"
+  : "";
 
 function mapRepoError(raw) {
   const msg = String(raw || "");
