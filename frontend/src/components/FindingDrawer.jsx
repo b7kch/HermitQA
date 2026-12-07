@@ -24,6 +24,7 @@ const TABS = [
 
 export default function FindingDrawer({
   issue,
+  explainMode = "developer",
   isDemoMode,
   fixPreviews,
   verificationData,
@@ -35,11 +36,13 @@ export default function FindingDrawer({
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedRepro, setCopiedRepro] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
+  const [qaChip, setQaChip] = useState(null);
 
   useEffect(() => {
     setCopiedPrompt(false);
     setCopiedRepro(false);
     setActiveTab("evidence");
+    setQaChip(null);
   }, [issue?.id]);
 
   useEffect(() => {
@@ -157,11 +160,61 @@ export default function FindingDrawer({
 
             <DrawerBlock title="How to fix it">
               <p className="text-xs sm:text-sm" style={{ color: "var(--text-2)" }}>
-                {issue.cursorFixPrompt}
+                {explainMode === "beginner"
+                  ? "Use the verified fix template or copy the AI fix prompt on the Prompt tab to patch this safely."
+                  : issue.cursorFixPrompt}
               </p>
             </DrawerBlock>
 
-            {issue.reproduce && (
+            {/* Quick question chips */}
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                {
+                  id: "serious",
+                  label: "Why is this serious?",
+                  answer: `${issue.severity} (${issue.owasp}): ${impactText}`,
+                },
+                {
+                  id: "breaks",
+                  label: "What breaks if I ship it?",
+                  answer: impactText,
+                },
+                {
+                  id: "safe",
+                  label: "What is the safest fix?",
+                  answer: issue.patchable
+                    ? "Apply the verified template patch and run all 6 port-4001 gates before saving."
+                    : issue.cursorFixPrompt,
+                },
+              ].map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setQaChip(qaChip?.id === chip.id ? null : chip)}
+                  className="btn-ghost px-2.5 py-1 text-[11px] font-medium"
+                  style={{
+                    borderColor: qaChip?.id === chip.id ? "var(--v-400)" : undefined,
+                  }}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {qaChip && (
+              <div
+                className="rounded-lg p-3 text-xs"
+                style={{
+                  backgroundColor: "var(--bg-0)",
+                  border: "1px solid rgba(208, 120, 248, 0.3)",
+                  color: "var(--text-1)",
+                }}
+              >
+                {qaChip.answer}
+              </div>
+            )}
+
+            {explainMode === "developer" && issue.reproduce && (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--text-3)" }}>

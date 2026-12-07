@@ -7,8 +7,8 @@
     "ok": true,
     "checkBefore": "HTTP 500 on empty coupon submission",
     "checkAfter": "HTTP 400 JSON validation response (simulated)",
-    "beforeScreenshot": "./demo/fixes/screenshots/run_1796566736802_api500_sim_before.png",
-    "afterScreenshot": "./demo/fixes/screenshots/run_1796566736802_api500_sim_after.png",
+    "beforeScreenshot": "./demo/fixes/screenshots/run_1796634443192_api500_sim_before.png",
+    "afterScreenshot": "./demo/fixes/screenshots/run_1796634443192_api500_sim_after.png",
     "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
   },
   "DOM_XSS": {
@@ -19,8 +19,8 @@
     "ok": true,
     "checkBefore": "window.__XSS_HIT === true",
     "checkAfter": "window.__XSS_HIT === false (textContent patched in-browser)",
-    "beforeScreenshot": "./demo/fixes/screenshots/run_1796566736802_xss_sim_before.png",
-    "afterScreenshot": "./demo/fixes/screenshots/run_1796566736802_xss_sim_after.png",
+    "beforeScreenshot": "./demo/fixes/screenshots/run_1796634443192_xss_sim_before.png",
+    "afterScreenshot": "./demo/fixes/screenshots/run_1796634443192_xss_sim_after.png",
     "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
   },
   "MOBILE_OVERFLOW": {
@@ -31,8 +31,8 @@
     "ok": true,
     "checkBefore": "476px vs 375px (overflow)",
     "checkAfter": "375px vs 375px (fits viewport)",
-    "beforeScreenshot": "./demo/fixes/screenshots/run_1796566736802_mobile_sim_before.png",
-    "afterScreenshot": "./demo/fixes/screenshots/run_1796566736802_mobile_sim_after.png",
+    "beforeScreenshot": "./demo/fixes/screenshots/run_1796634443192_mobile_sim_before.png",
+    "afterScreenshot": "./demo/fixes/screenshots/run_1796634443192_mobile_sim_after.png",
     "note": "Preview only. Shows intended behavior in-browser, not a fix in the server code."
   }
 }

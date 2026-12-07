@@ -3,6 +3,7 @@ import Sidebar from "./components/Sidebar";
 import DemoBanner from "./components/DemoBanner";
 import GitHubAuditBar from "./components/GitHubAuditBar";
 import AuditBar from "./components/AuditBar";
+import AssistantPanel from "./components/AssistantPanel";
 import ProjectDashboard from "./components/ProjectDashboard";
 import FindingDrawer from "./components/FindingDrawer";
 
@@ -43,6 +44,7 @@ export default function App() {
   const [demoTarget, setDemoTarget] = useState("sample");
   const [selectedNodeId, setSelectedNodeId] = useState(null);
   const [selectedIssue, setSelectedIssue] = useState(null);
+  const [explainMode, setExplainMode] = useState("developer");
   const [lastFolder, setLastFolder] = useState("../demo-app");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -469,7 +471,17 @@ export default function App() {
 
               {/* Project Overview Cards */}
               {auditRun && (
-                <section aria-label="Project overview" className="card p-4 sm:p-5 flex flex-col gap-4">
+                <>
+                  <AssistantPanel
+                    auditRun={auditRun}
+                    explainMode={explainMode}
+                    onChangeExplainMode={setExplainMode}
+                    onOpenIssueById={(id) => {
+                      const found = (auditRun.issues || []).find((i) => i.id === id);
+                      if (found) setSelectedIssue(found);
+                    }}
+                  />
+                  <section aria-label="Project overview" className="card p-4 sm:p-5 flex flex-col gap-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex flex-col gap-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -508,6 +520,7 @@ export default function App() {
                     <MiniStat label="Medium" value={auditRun.summary?.medium ?? 0} color="var(--med)" />
                   </div>
                 </section>
+                </>
               )}
             </div>
           ) : (
@@ -516,6 +529,8 @@ export default function App() {
               flowGraph={flowGraph}
               fixPreviews={fixPreviews}
               verificationData={verificationData}
+              explainMode={explainMode}
+              onChangeExplainMode={setExplainMode}
               isDemoMode={IS_DEMO_MODE}
               demoTarget={demoTarget}
               activeMode={activeMode}
@@ -538,6 +553,7 @@ export default function App() {
 
       <FindingDrawer
         issue={selectedIssue}
+        explainMode={explainMode}
         isDemoMode={IS_DEMO_MODE}
         fixPreviews={activeMode === "buggy" || activeMode === "live" ? fixPreviews : {}}
         verificationData={activeMode === "buggy" || activeMode === "live" ? verificationData : null}

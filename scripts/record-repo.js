@@ -7,6 +7,9 @@ const { runSast } = require("../backend/engines/sast");
 const { runDast } = require("../backend/engines/dast");
 const { buildFlowGraph } = require("../backend/engines/flowGraph");
 const { verifyPatch } = require("../backend/engines/realVerify");
+const { buildContext } = require("../backend/src/decision/context");
+const { planChecks } = require("../backend/src/decision/plan");
+const { rankFindings } = require("../backend/src/decision/prioritize");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 const BACKEND_SCREENSHOTS_DIR = path.join(ROOT_DIR, "backend", "screenshots");
@@ -154,6 +157,13 @@ async function main() {
 
     const totalChecksRun = sastResult.checksRun + dastResult.checksRun;
     const { releaseGate, summary } = computeSummaryAndGate(mappedIssues, totalChecksRun);
+    const routeCount = flowGraph.nodes.filter((n) => n.kind === "route").length;
+    const context = buildContext(cloneInfo.cloneDir, {
+      booted: dastResult.appBooted,
+      routeCount,
+    });
+    const plan = planChecks(context);
+    const recommendedOrder = rankFindings(mappedIssues, flowGraph);
 
     const auditRun = {
       runId,
@@ -172,6 +182,9 @@ async function main() {
       summary,
       issues: mappedIssues,
       repo: repoMeta,
+      context,
+      plan,
+      recommendedOrder,
     };
 
     fs.writeFileSync(path.join(OUT_DIR, "run.json"), JSON.stringify(auditRun, null, 2), "utf8");

@@ -1,6 +1,6 @@
 {
   "runId": "run_mock_notes",
-  "timestamp": "2026-12-07T04:04:09.997Z",
+  "timestamp": "2026-12-07T09:08:46.673Z",
   "targetUrl": "http://127.0.0.1:4100",
   "folderPath": "clones/b7kch-HermitQA-flawed_repo",
   "releaseGate": "DO NOT SHIP",
@@ -174,7 +174,90 @@
   "repo": {
     "url": "https://github.com/b7kch/HermitQA-flawed_repo",
     "commit": "4ee7d0c93964519c3d54bc0892820039aa45b89d",
-    "clonedAt": "2026-12-07T04:04:05.981Z",
+    "clonedAt": "2026-12-07T09:08:43.165Z",
     "startCommand": "node server.js"
-  }
+  },
+  "context": {
+    "stack": "express",
+    "hasStartScript": true,
+    "hasLockfile": true,
+    "hasTests": false,
+    "routeCount": 7,
+    "formCount": 1,
+    "booted": true,
+    "sizeKb": 39,
+    "jsFileCount": 4
+  },
+  "plan": {
+    "run": [
+      {
+        "check": "SAST",
+        "reason": "Always scan project files for hardcoded secrets, unsafe patterns, and syntax errors."
+      },
+      {
+        "check": "Code Flow Graph",
+        "reason": "Parsed 4 JavaScript file(s) to map routes, functions, and blast radius."
+      },
+      {
+        "check": "DAST (Headers, XSS, Mobile)",
+        "reason": "Target app booted on localhost; running live Playwright browser checks."
+      },
+      {
+        "check": "Form Fuzzing",
+        "reason": "Detected 1 HTML form(s); testing empty submissions for 500 crashes."
+      }
+    ],
+    "skipped": []
+  },
+  "recommendedOrder": [
+    {
+      "issueId": "iss_005",
+      "title": "POST /api/notes returns 500 on empty input",
+      "score": 12,
+      "routesAffected": 1,
+      "reason": "CRITICAL, verified at runtime, reachable via 1 route, verified fix template available"
+    },
+    {
+      "issueId": "iss_006",
+      "title": "Live DOM XSS in #title input",
+      "score": 6,
+      "routesAffected": 0,
+      "reason": "CRITICAL, verified at runtime, verified fix template available"
+    },
+    {
+      "issueId": "iss_004",
+      "title": "Missing security headers and/or wildcard CORS",
+      "score": 4.5,
+      "routesAffected": 0,
+      "reason": "HIGH, verified at runtime, verified fix template available"
+    },
+    {
+      "issueId": "iss_007",
+      "title": "Horizontal overflow on 375x812 mobile viewport",
+      "score": 4.5,
+      "routesAffected": 0,
+      "reason": "HIGH, verified at runtime, verified fix template available"
+    },
+    {
+      "issueId": "iss_001",
+      "title": "Hardcoded sk- API key in config.js:2",
+      "score": 4,
+      "routesAffected": 0,
+      "reason": "CRITICAL, pattern match, verified fix template available"
+    },
+    {
+      "issueId": "iss_002",
+      "title": "Unsafe \"eval(\" pattern in config.js:4",
+      "score": 3,
+      "routesAffected": 0,
+      "reason": "HIGH, pattern match, verified fix template available"
+    },
+    {
+      "issueId": "iss_003",
+      "title": "Unsafe \"eval(\" pattern in config.js:6",
+      "score": 3,
+      "routesAffected": 0,
+      "reason": "HIGH, pattern match, verified fix template available"
+    }
+  ]
 }

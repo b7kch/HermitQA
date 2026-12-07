@@ -1,4 +1,5 @@
 import VerdictHeader from "./VerdictHeader";
+import AssistantPanel from "./AssistantPanel";
 import FindingsTable from "./FindingsTable";
 import CodeFlowGraph from "./CodeFlowGraph";
 
@@ -7,6 +8,8 @@ export default function ProjectDashboard({
   flowGraph,
   fixPreviews,
   verificationData,
+  explainMode,
+  onChangeExplainMode,
   isDemoMode,
   demoTarget,
   activeMode,
@@ -75,6 +78,16 @@ export default function ProjectDashboard({
       </div>
 
       <VerdictHeader auditRun={auditRun} activeMode={activeMode} />
+
+      <AssistantPanel
+        auditRun={auditRun}
+        explainMode={explainMode}
+        onChangeExplainMode={onChangeExplainMode}
+        onOpenIssueById={(id) => {
+          const found = issues.find((i) => i.id === id);
+          if (found) onSelectIssue(found);
+        }}
+      />
 
       {/* 1. SAST Analysis */}
       <section id="sec-sast" aria-label="SAST Analysis" className="card p-4 sm:p-5 flex flex-col gap-3">

@@ -1,6 +1,6 @@
 {
-  "runId": "run_1796566736802",
-  "timestamp": "2026-12-06T14:19:00.730Z",
+  "runId": "run_1796634443192",
+  "timestamp": "2026-12-07T09:07:28.522Z",
   "targetUrl": "http://localhost:4000",
   "folderPath": "demo-app",
   "releaseGate": "DO NOT SHIP",
@@ -57,7 +57,7 @@
       "evidenceType": "VERIFIED_RUNTIME",
       "origin": "RULE",
       "reproduce": "curl -I http://localhost:4000",
-      "beforeScreenshot": "./demo/screenshots/run_1796566736802_dast-headers_before.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796634443192_dast-headers_before.png",
       "patchable": true,
       "fixTemplateId": "SECURITY_HEADERS_AND_CORS",
       "fixCodeSnippet": "res.setHeader('Content-Security-Policy', \"default-src 'self'\"); res.setHeader('X-Frame-Options', 'DENY');",
@@ -79,7 +79,7 @@
       "origin": "RULE",
       "stackFrames": [],
       "reproduce": "curl -X POST http://localhost:4000/api/apply-coupon -H 'Content-Type: application/json' -d '{}'",
-      "beforeScreenshot": "./demo/screenshots/run_1796566736802_dast-api_before.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796634443192_dast-api_before.png",
       "patchable": true,
       "fixTemplateId": "API_500_VALIDATE_BODY",
       "fixCodeSnippet": "if (!req.body || !req.body.code || !req.body.code.trim()) return res.status(400).json({ error: 'Coupon code is required' });",
@@ -100,7 +100,7 @@
       "evidenceType": "VERIFIED_RUNTIME",
       "origin": "RULE",
       "reproduce": "Open http://localhost:4000, enter '<img src=x onerror=\"window.__XSS_HIT=true\">' in #order-note, and check window.__XSS_HIT === true in DevTools.",
-      "beforeScreenshot": "./demo/screenshots/run_1796566736802_dast-xss_before.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796634443192_dast-xss_before.png",
       "patchable": true,
       "fixTemplateId": "XSS_TEXTCONTENT",
       "fixCodeSnippet": "orderNotePreview.textContent = value ? value : 'None';",
@@ -121,12 +121,81 @@
       "evidenceType": "VERIFIED_RUNTIME",
       "origin": "RULE",
       "reproduce": "Open http://localhost:4000 at 375x812 in Chrome DevTools and run: document.documentElement.scrollWidth > window.innerWidth",
-      "beforeScreenshot": "./demo/screenshots/run_1796566736802_dast-mobile_before.png",
+      "beforeScreenshot": "./demo/screenshots/run_1796634443192_dast-mobile_before.png",
       "patchable": true,
       "fixTemplateId": "MOBILE_RESPONSIVE_CONTAINER",
       "fixCodeSnippet": "width: 100%; max-width: 460px;",
       "cursorFixPrompt": "In public/style.css, replace fixed width: 460px on .checkout-container with width: 100%; max-width: 460px;.",
       "fixStatus": "NONE"
+    }
+  ],
+  "context": {
+    "stack": "express",
+    "hasStartScript": true,
+    "hasLockfile": true,
+    "hasTests": false,
+    "routeCount": 4,
+    "formCount": 2,
+    "booted": true,
+    "sizeKb": 42,
+    "jsFileCount": 3
+  },
+  "plan": {
+    "run": [
+      {
+        "check": "SAST",
+        "reason": "Always scan project files for hardcoded secrets, unsafe patterns, and syntax errors."
+      },
+      {
+        "check": "Code Flow Graph",
+        "reason": "Parsed 3 JavaScript file(s) to map routes, functions, and blast radius."
+      },
+      {
+        "check": "DAST (Headers, XSS, Mobile)",
+        "reason": "Target app booted on localhost; running live Playwright browser checks."
+      },
+      {
+        "check": "Form Fuzzing",
+        "reason": "Detected 2 HTML form(s); testing empty submissions for 500 crashes."
+      }
+    ],
+    "skipped": []
+  },
+  "recommendedOrder": [
+    {
+      "issueId": "iss_003",
+      "title": "POST /api/apply-coupon returns 500 on empty input",
+      "score": 12,
+      "routesAffected": 1,
+      "reason": "CRITICAL, verified at runtime, reachable via 1 route, verified fix template available"
+    },
+    {
+      "issueId": "iss_004",
+      "title": "Live DOM XSS in #order-note input",
+      "score": 6,
+      "routesAffected": 0,
+      "reason": "CRITICAL, verified at runtime, verified fix template available"
+    },
+    {
+      "issueId": "iss_002",
+      "title": "Missing security headers and/or wildcard CORS",
+      "score": 4.5,
+      "routesAffected": 0,
+      "reason": "HIGH, verified at runtime, verified fix template available"
+    },
+    {
+      "issueId": "iss_005",
+      "title": "Horizontal overflow on 375x812 mobile viewport",
+      "score": 4.5,
+      "routesAffected": 0,
+      "reason": "HIGH, verified at runtime, verified fix template available"
+    },
+    {
+      "issueId": "iss_001",
+      "title": "Hardcoded sk- API key in config.js:2",
+      "score": 4,
+      "routesAffected": 0,
+      "reason": "CRITICAL, pattern match, verified fix template available"
     }
   ]
 }

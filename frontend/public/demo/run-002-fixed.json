@@ -1,6 +1,6 @@
 {
-  "runId": "run_1796566797278",
-  "timestamp": "2026-12-06T14:20:01.245Z",
+  "runId": "run_1796634510322",
+  "timestamp": "2026-12-07T09:08:35.320Z",
   "targetUrl": "http://localhost:4000",
   "folderPath": "demo-app-fixed",
   "releaseGate": "NO BLOCKERS DETECTED",
@@ -21,5 +21,38 @@
     "medium": 0,
     "passRate": 100
   },
-  "issues": []
+  "issues": [],
+  "context": {
+    "stack": "express",
+    "hasStartScript": true,
+    "hasLockfile": false,
+    "hasTests": false,
+    "routeCount": 4,
+    "formCount": 2,
+    "booted": true,
+    "sizeKb": 12,
+    "jsFileCount": 3
+  },
+  "plan": {
+    "run": [
+      {
+        "check": "SAST",
+        "reason": "Always scan project files for hardcoded secrets, unsafe patterns, and syntax errors."
+      },
+      {
+        "check": "Code Flow Graph",
+        "reason": "Parsed 3 JavaScript file(s) to map routes, functions, and blast radius."
+      },
+      {
+        "check": "DAST (Headers, XSS, Mobile)",
+        "reason": "Target app booted on localhost; running live Playwright browser checks."
+      },
+      {
+        "check": "Form Fuzzing",
+        "reason": "Detected 2 HTML form(s); testing empty submissions for 500 crashes."
+      }
+    ],
+    "skipped": []
+  },
+  "recommendedOrder": []
 }

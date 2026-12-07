@@ -10,6 +10,10 @@ const { buildFlowGraph } = require("./engines/flowGraph");
 const { runVirtualFix } = require("./engines/virtualFix");
 const { verifyPatch } = require("./engines/realVerify");
 const { FIX_TEMPLATES } = require("./templates/fixTemplates");
+const { buildContext } = require("./src/decision/context");
+const { planChecks } = require("./src/decision/plan");
+const { rankFindings } = require("./src/decision/prioritize");
+const { evaluateVerdict } = require("./src/decision/verdict");
 
 const BENCHMARKS_DIR = path.join(__dirname, "templates", "benchmarks");
 const repoJobs = new Map();
@@ -132,7 +136,14 @@ function buildAuditRun({ runId, targetUrl, folderPath, resolvedFolder, sastResul
   });
 
   const totalChecksRun = sastResult.checksRun + dastResult.checksRun;
-  const { releaseGate, summary } = computeSummaryAndGate(mappedIssues, totalChecksRun);
+  const { releaseGate, summary } = evaluateVerdict(mappedIssues, totalChecksRun);
+  const routeCount = flowGraph.nodes.filter((n) => n.kind === "route").length;
+  const context = buildContext(resolvedFolder, {
+    booted: dastResult.appBooted,
+    routeCount,
+  });
+  const plan = planChecks(context);
+  const recommendedOrder = rankFindings(mappedIssues, flowGraph);
 
   const auditRun = {
     runId,
@@ -150,6 +161,9 @@ function buildAuditRun({ runId, targetUrl, folderPath, resolvedFolder, sastResul
     },
     summary,
     issues: mappedIssues,
+    context,
+    plan,
+    recommendedOrder,
   };
 
   if (repo) {
