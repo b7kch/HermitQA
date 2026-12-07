@@ -32,17 +32,19 @@ export default function AppShell({
             </span>
           </button>
 
-          <div className="flex items-center gap-gutter-sm min-w-0">
+          <div className="flex items-center gap-3.5 min-w-0">
             <img
-              src="./brand/hermitqa-logo.png"
-              alt="HermitQA logo"
-              className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 object-contain rounded"
+              src="./brand/hermitqa-icon.png"
+              alt="HermitQA wizard"
+              className="h-11 w-11 sm:h-14 sm:w-14 shrink-0 object-contain"
             />
-            <div className="flex flex-col min-w-0 text-left">
-              <span className="font-headline text-headline-md text-dark-on-surface leading-tight tracking-tight">
-                HermitQA
-              </span>
-              <span className="font-body text-body-sm text-dark-on-surface-variant truncate">
+            <div className="flex flex-col items-start gap-1 text-left min-w-0">
+              <img
+                src="./brand/hermitqa-wordmark.png"
+                alt="HermitQA"
+                className="h-6 sm:h-8 w-auto object-contain"
+              />
+              <span className="text-xs sm:text-sm font-medium" style={{ color: "#d8cef0" }}>
                 Deterministic QA and security checks
               </span>
             </div>
