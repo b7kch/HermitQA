@@ -340,7 +340,7 @@ export default function App() {
     <div className="min-h-screen w-full flex flex-col">
       {/* Persistent Top-Left Header Bar */}
       <header
-        className="w-full px-4 py-3 sm:px-6 flex items-center justify-start gap-3"
+        className="w-full px-4 py-4 sm:px-6 sm:py-5 flex items-center justify-start gap-3.5 sm:gap-4"
         style={{ backgroundColor: "rgba(9, 9, 11, 0.9)" }}
       >
         <button
@@ -348,30 +348,30 @@ export default function App() {
           onClick={() => setSidebarOpen((o) => !o)}
           aria-label="Toggle sidebar"
           aria-expanded={sidebarOpen}
-          className="btn-ghost px-2.5 py-1.5 text-sm font-mono shrink-0"
+          className="btn-ghost px-3 py-2 text-base font-mono shrink-0"
         >
           ≡
         </button>
 
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
           <img
             src="./brand/hermitqa-icon.png"
             alt="HermitQA wizard"
-            className="h-7 w-7 sm:h-8 sm:w-8 shrink-0 object-contain"
+            className="h-9 w-9 sm:h-11 sm:w-11 shrink-0 object-contain"
           />
           <div className="flex flex-col text-left">
-            <span className="text-sm sm:text-base font-bold tracking-tight" style={{ color: "var(--text-1)" }}>
+            <span className="text-base sm:text-xl font-bold tracking-tight" style={{ color: "var(--text-1)" }}>
               HermitQA
             </span>
-            <span className="text-[11px] hidden sm:block" style={{ color: "var(--text-2)" }}>
+            <span className="text-xs hidden sm:block" style={{ color: "var(--text-2)" }}>
               Deterministic QA and security checks
             </span>
           </div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2 shrink-0">
+        <div className="ml-auto flex items-center gap-2.5 shrink-0">
           <span
-            className="hidden md:inline-flex items-center rounded-md px-2.5 py-1 text-[11px] font-mono"
+            className="hidden md:inline-flex items-center rounded-md px-3 py-1.5 text-xs font-mono"
             style={{
               backgroundColor: "var(--bg-1)",
               border: "1px solid #27272A",
@@ -381,7 +381,7 @@ export default function App() {
             {activeTargetLabel}
           </span>
           <span
-            className="inline-flex items-center rounded px-2 py-1 text-[10px] font-bold uppercase tracking-wider"
+            className="inline-flex items-center rounded px-2.5 py-1 text-xs font-bold uppercase tracking-wider"
             style={
               IS_DEMO_MODE
                 ? {
