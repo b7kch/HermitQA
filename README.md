@@ -2,14 +2,31 @@
 
 <img src="frontend/public/brand/hermitqa-logo.png" alt="HermitQA" width="320" />
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-hermit--qa.vercel.app-8B5CF6?style=flat-square)](https://hermit-qa.vercel.app)
-[![Benchmark Repo](https://img.shields.io/badge/Benchmark-HermitQA--flawed__repo-10B981?style=flat-square)](https://github.com/b7kch/HermitQA-flawed_repo)
-[![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![DAST](https://img.shields.io/badge/DAST-Playwright-2EAD33?style=flat-square)](https://playwright.dev/)
+A context-aware QA and security assistant for AI-assisted developers. It finds bugs, shows where they sit in your code, previews a fix, proves it on an isolated copy, and changes your project only after you approve.
 
-**Live Hosted Demo:** https://hermit-qa.vercel.app
+[Live demo (recorded)](https://hermit-qa.vercel.app) · [Mock benchmark repo](https://github.com/b7kch/HermitQA-flawed_repo)
 
-HermitQA runs deterministic QA and OWASP-aligned security checks on a web app, maps findings onto an AST-parsed **Code Flow Graph**, previews fixes in-browser, and verifies patches on an isolated temp copy through six ordered gates before touching your project.
+## 1. Chosen vertical and persona
+
+- **Vertical:** GenAI & Developer Tools
+- **Persona:** A student or solo developer who builds web apps with AI coding tools and has no dedicated QA or security team.
+- **Problem:** AI makes apps fast to build, but nobody reliably checks what it ships. Traditional scanners list findings without showing where a bug sits in the call graph or whether a proposed fix actually works without breaking existing endpoints.
+
+## 2. Approach and decision logic
+
+HermitQA inspects the target context, runs deterministic checks, maps findings onto the code flow graph, and requires passing verification gates before any code change:
+
+| Input (context) | Rule | Decision |
+|---|---|---|
+| Target URL is not `localhost` / `127.0.0.1`, or folder is outside workspace | `backend/utils/guard.js` (`validateTarget`) | Reject with HTTP `400` before any scan runs |
+| App fails to boot or has no `scripts.start` | `coverage.appBooted === false` | Skip DAST probes; return SAST + Code Flow Graph only with the reason |
+| Finding is `CRITICAL` or `HIGH` | `computeSummaryAndGate` in `backend/server.js` | Set release gate to `DO NOT SHIP` (otherwise `REVIEW NEEDED` on Medium, or `NO BLOCKERS DETECTED`) |
+| Template patch applied to temp copy on `:4001` | 6 ordered gates in `backend/engines/realVerify.js` | Reject on first failure (`patch_valid`, `syntax`, `app_boots`, `bug_gone`, `no_regressions`, `behavior_preserved`) |
+| Hosted environment (`VITE_DEMO_MODE=true`) | Static replay mode in `frontend/src/App.jsx` | Disable cloning and live backend calls; replay recorded JSON from `frontend/public/demo/` |
+
+## 3. How it works
+
+Folder or GitHub URL → Guard & Workspace Lock → SAST (`backend/engines/sast.js`) + Playwright DAST (`backend/engines/dast.js`) + `acorn` Code Flow Graph (`backend/engines/flowGraph.js`) → Deduplicated findings with evidence tags (`VERIFIED_RUNTIME`, `PATTERN_MATCH`) → In-browser **Simulated fix preview** (`backend/engines/virtualFix.js`) → Isolated `:4001` temp-copy verification (`backend/engines/realVerify.js`) → Human approval.
 
 ```mermaid
 flowchart LR
@@ -20,81 +37,81 @@ flowchart LR
     C1 & C2 & C3 --> D[Dedupe & Release Verdict]
     D --> E[Simulated Fix Preview]
     E --> F[Temp-Copy Verify :4001\n6 Ordered Gates]
-    F --> G[Human Approval & Backup]
+    F --> G[Human Approval]
 ```
 
-## Live Mode vs. Hosted Demo
+**Evidence tags:** `VERIFIED_RUNTIME` (**Verified**) means reproduced with a real HTTP request or browser measurement. `PATTERN_MATCH` (**Pattern match**) means a static code pattern matched and needs review.
 
-- **Real local engine (`LIVE` mode):** `backend/engines/sast.js`, `backend/engines/dast.js` (Playwright), `backend/engines/flowGraph.js` (`acorn`), `backend/engines/virtualFix.js`, `backend/engines/realVerify.js`, and `backend/utils/ingest.js` run locally against `localhost` targets, workspace folders, or trusted GitHub repositories cloned to ephemeral local ports (`4100–4199`).
-- **Hosted demo (`DEMO` mode):** A public website cannot safely run Playwright against arbitrary URLs or execute cloned repository code, so [hermit-qa.vercel.app](https://hermit-qa.vercel.app) runs with `VITE_DEMO_MODE=true`, makes zero backend calls, and replays recorded outputs (`frontend/public/demo/`) captured from the real local engine.
+## 4. Assumptions
 
-## Run It Locally (from a clean clone)
+- Targets are web apps you own or trust, running on `localhost` / `127.0.0.1`.
+- Node.js apps with `scripts.start` in `package.json` support live DAST checks; other projects receive static SAST + flow graph checks.
+- Automated template patches are curated for the benchmark repos (`backend/templates/fixTemplates.js` and `backend/templates/benchmarks/`); other repos receive findings, reproduce `curl` commands, and copyable fix prompts.
+
+## 5. Limitations
+
+- Not a security guarantee: `NO BLOCKERS DETECTED` means no blockers were found by these checks.
+- Login/session flows and business-logic authorization flaws are not covered (`HermitQA-flawed_repo` includes `GET /api/notes/:id` as a documented expected miss under *Not checked*).
+- The Code Flow Graph uses static `acorn` parsing and draws unresolvable dynamic calls (such as `exporters[format]`) as dashed `resolved: false` edges.
+- The hosted site replays recorded runs; GitHub cloning and live audits run locally only.
+
+## 6. Run it
 
 ```bash
-# 1. Install dependencies
+git clone https://github.com/b7kch/HermitQA.git
+cd HermitQA
+
+# Install dependencies
 npm --prefix demo-app install
 npm --prefix backend install
 npm --prefix frontend install
-
-# 2. Install Playwright Chromium (once)
 npx --prefix backend playwright install chromium
 
-# 3. Terminal 1: start the intentionally buggy demo app (port 4000)
+# Terminal 1: start the buggy sample app (port 4000)
 npm run demo
 
-# 4. Terminal 2: start the audit backend (port 5000)
+# Terminal 2: start the audit backend (port 5000)
 npm run audit
 
-# 5. Terminal 3: start the dashboard in LIVE mode (port 5173)
+# Terminal 3: start the dashboard in LIVE mode (port 5173)
 npm --prefix frontend run dev
 ```
 
-### Verification & Recording Scripts
+To build the static hosted demo: `VITE_DEMO_MODE=true npm run build`.  
+To record the sample app or a benchmark repo: `npm run record` and `npm run record:repo -- https://github.com/b7kch/HermitQA-flawed_repo`.
 
-```bash
-# Verify 5/5 planted flaws in demo-app and 0/5 in demo-app-fixed
-node scripts/verify-flaws.js
+## 7. Testing
 
-# Verify GitHub clone safety controls (URL guard, --ignore-scripts, size/file limits, cleanup)
-npm run test:clone-safety
+- `node scripts/verify-flaws.js`: verifies **5 of 5** planted flaws in `demo-app` and **0 of 5** in `demo-app-fixed`.
+- `npm run test:clone-safety`: runs **4 of 4** safety checks (invalid URL rejection, `postinstall` hook blocked via `--ignore-scripts`, over-limit repo rejection & cleanup, and `clones/` + ports `4100–4199` clean).
+- `node scripts/check-demo.js`: verifies all recorded demo JSON and screenshot paths exist and `frontend/public/demo/` is `0.71 MB` (`< 10 MB`).
 
-# Re-record sample app runs, flow graphs, previews, and gate verifications
-npm run record
+## 8. Security notes
 
-# Clone, audit, verify, and record an independent GitHub benchmark repo for DEMO mode
-npm run record:repo -- https://github.com/b7kch/HermitQA-flawed_repo
+- `backend/utils/guard.js` restricts live audits to `localhost` / `127.0.0.1` and folders inside the workspace root.
+- `backend/utils/ingest.js` and `backend/utils/runtime.js` call `git` and `npm` with fixed argument lists, `--depth 1 --single-branch`, `--ignore-scripts`, 100 MB / 5,000-file limits, symlink stripping, and require explicit `"I trust this repository"` confirmation before starting cloned code.
+- `demo-app/` and `demo-app-fixed/` contain intentional fake secrets (`sk-demo-...`) for local testing only and bind to `localhost:4000`.
 
-# Verify all recorded demo JSON & screenshot paths (< 10 MB)
-node scripts/check-demo.js
+## 9. Efficiency and accessibility
 
-# Build the static hosted demo
-VITE_DEMO_MODE=true npm run build
-```
+- **Bundle size:** `frontend/dist/` builds to `449.64 kB` JS (`146.58 kB` gzip) and `29.75 kB` CSS (`6.76 kB` gzip).
+- **Accessibility:** Keyboard-accessible collapsible sidebar, 4-tab finding drawer with `Escape` close and `:focus-visible` rings, `prefers-reduced-motion` support, and verified zero horizontal overflow at `375x812` mobile viewport.
 
-## What It Checks & Benchmark Coverage
+## 10. Evaluation map
 
-### Core Engines
-1. **SAST (`PATTERN_MATCH`):** Hardcoded secrets (`sk-`, `AIza`, `ghp_`), exposed `.env`, suspicious filenames, JS/JSON syntax errors, and unsafe `innerHTML =` / `eval(` sinks.
-2. **DAST (`VERIFIED_RUNTIME`):** Missing `Content-Security-Policy` / `X-Frame-Options` headers and wildcard `Access-Control-Allow-Origin: *`, empty-form fuzzing for HTTP `500` crashes and leaked stack traces, safe canary DOM XSS (`<img src=x onerror="window.__XSS_HIT=true">`), and `375x812` mobile horizontal overflow.
-3. **Code Flow Graph:** Static AST parsing (`acorn`) mapping routes, functions, imports, client `fetch()` calls, blast radius, and unresolved dynamic calls (dashed edges).
-4. **Fix Verification:** In-browser **Simulated preview** (`virtualFix.js`) plus isolated port `4001` temp-copy re-audit (`realVerify.js`) enforcing `patch_valid`, `syntax`, `app_boots`, `bug_gone`, `no_regressions`, and `behavior_preserved`.
+| Focus area | Where to look |
+|---|---|
+| Problem Statement Alignment | Sections 1–3; `HANDOVER.md`; `backend/server.js` |
+| Code Quality | `backend/engines/`, `frontend/src/components/`, `scripts/` |
+| Security | Section 8; `backend/utils/guard.js`; `backend/utils/ingest.js`; `scripts/test-clone-safety.js` |
+| Efficiency & Determinism | Section 9; `scripts/record.js`; `scripts/check-demo.js` |
+| Testing | Section 7; `scripts/verify-flaws.js`; `scripts/test-clone-safety.js` |
+| Accessibility & Brand UI | `frontend/src/theme.css`; `frontend/src/components/` |
 
-### Benchmark Validation
+## 11. Similar tools
 
-| Target App | Planted Scope | Detection Outcome | Verification & Gate Result |
-| :--- | :--- | :--- | :--- |
-| **`demo-app`** (Built-in) | 5 planted flaws | **5/5** detected (`DO NOT SHIP`); `demo-app-fixed` passes **0/5** (`NO BLOCKERS DETECTED`) | Curated patches pass **6/6** gates on port `4001` |
-| **[`HermitQA-flawed_repo`](https://github.com/b7kch/HermitQA-flawed_repo)** (Cloned from GitHub) | 7 planted items (5 flaws + 1 benign `eval()` + 1 auth ownership gap) | **5/5** core flaws + **1** expected `eval()` pattern-match false alarm detected; **1** ownership gap (`GET /api/notes/:id`) documented under *Not checked* | Curated patches pass **6/6** gates; deliberately bad patch rejected at `behavior_preserved` |
+`ghost-qa`, `BugMonkey`, and `QA Panda` cover parts of automated web QA. HermitQA focuses on deterministic checks with explicit evidence tags (`Verified` vs `Pattern match`), an AST-parsed Code Flow Graph with blast radius, and temp-copy verification gates before human approval.
 
-### Honest Limitations
-- `NO BLOCKERS DETECTED` means no blockers were found by these checks, not a complete security guarantee.
-- Does not test authenticated/login flows or business-logic authorization flaws.
-- Automated patches are curated for benchmark templates; for general repositories, HermitQA reports findings with reproducible `curl` commands and fix prompts.
-- Target guard restricts live scans to `localhost` / `127.0.0.1` and folders inside the workspace root.
+## License
 
-## Roadmap
-
-- **HermitQA MCP Server (`stdio`):** Expose `run_audit`, `get_flow_graph`, `preview_fix`, and `verify_fix` as native Model Context Protocol tools for Cursor, VS Code, and Antigravity.
-- **One-Click Local Patch Apply:** Apply verified patches directly with `.hermitqa-backup/` revert support and run-over-run trend history.
-- **Developer Exports:** Generate `QA_REPORT.md` and `.cursorrules` files from detected findings.
-- **Gated LLM Fix Proposer:** Optional AI patch generation strictly verified through the deterministic port `4001` re-audit pipeline.
+MIT
