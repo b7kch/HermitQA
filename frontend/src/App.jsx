@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
 import AppShell from "./components/AppShell";
-import DemoBanner from "./components/DemoBanner";
-import GitHubAuditBar from "./components/GitHubAuditBar";
-import AuditBar from "./components/AuditBar";
-import AssistantPanel from "./components/AssistantPanel";
+import MainDashboard from "./components/MainDashboard";
 import ProjectDashboard from "./components/ProjectDashboard";
 import FindingDrawer from "./components/FindingDrawer";
 
@@ -373,96 +370,26 @@ export default function App() {
         )}
 
         {activeView === "main" ? (
-            <div className="flex flex-col gap-5 text-left">
-              {IS_DEMO_MODE && (
-                <DemoBanner
-                  demoTarget={demoTarget}
-                  onSelectTarget={loadDemoTarget}
-                  repo={auditRun?.repo}
-                />
-              )}
-
-              <GitHubAuditBar
-                isDemoMode={IS_DEMO_MODE}
-                onRunRepoAudit={runRepoAudit}
-                loading={loading}
-                jobStep={repoJobStep}
-                jobError={repoJobError}
-              />
-
-              {!IS_DEMO_MODE && <AuditBar onRunAudit={runLiveAudit} loading={loading} />}
-
-              {/* How to read this demo */}
-              {IS_DEMO_MODE && (
-                <section aria-label="How to read this demo" className="card p-4 flex flex-col gap-2">
-                  <h2 className="text-xs sm:text-sm font-semibold" style={{ color: "var(--text-1)" }}>
-                    How to read this demo
-                  </h2>
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--text-2)" }}>
-                    This hosted page replays recorded outputs from the real local HermitQA engine with zero backend calls.
-                    When running locally (<code className="font-mono">LIVE</code> mode), HermitQA clones trusted GitHub repos
-                    to ephemeral local ports (<code className="font-mono">4100–4199</code>), runs SAST + Playwright DAST +
-                    acorn Code Flow Graph, and verifies template patches on an isolated port <code className="font-mono">4001</code>{" "}
-                    temp copy before you approve any file change.
-                  </p>
-                </section>
-              )}
-
-              {/* Project Overview Cards */}
-              {auditRun && (
-                <>
-                  <AssistantPanel
-                    auditRun={auditRun}
-                    explainMode={explainMode}
-                    onChangeExplainMode={setExplainMode}
-                    onOpenIssueById={(id) => {
-                      const found = (auditRun.issues || []).find((i) => i.id === id);
-                      if (found) setSelectedIssue(found);
-                    }}
-                  />
-                  <section aria-label="Project overview" className="card p-4 sm:p-5 flex flex-col gap-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className="rounded px-2.5 py-0.5 text-xs font-bold uppercase tracking-wider"
-                          style={{
-                            color: auditRun.releaseGate === "DO NOT SHIP" ? "var(--crit)" : "var(--ok)",
-                            backgroundColor:
-                              auditRun.releaseGate === "DO NOT SHIP" ? "var(--crit-bg)" : "var(--ok-bg)",
-                          }}
-                        >
-                          {auditRun.releaseGate}
-                        </span>
-                        <span className="text-xs font-mono" style={{ color: "var(--text-3)" }}>
-                          {activeTargetLabel}
-                        </span>
-                      </div>
-                      <p className="text-xs" style={{ color: "var(--text-2)" }}>
-                        {auditRun.coverage?.filesScanned ?? 0} files scanned · {auditRun.coverage?.checksRun ?? 0} checks run ·{" "}
-                        {auditRun.issues?.length ?? 0} findings
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveView("project")}
-                      className="btn-primary px-4 py-2 text-xs sm:text-sm font-semibold self-start sm:self-auto"
-                    >
-                      Open Project Dashboard →
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2.5 max-w-md">
-                    <MiniStat label="Critical" value={auditRun.summary?.critical ?? 0} color="var(--crit)" />
-                    <MiniStat label="High" value={auditRun.summary?.high ?? 0} color="var(--high)" />
-                    <MiniStat label="Medium" value={auditRun.summary?.medium ?? 0} color="var(--med)" />
-                  </div>
-                </section>
-                </>
-              )}
-            </div>
-          ) : (
+          <MainDashboard
+            isDemoMode={IS_DEMO_MODE}
+            demoTarget={demoTarget}
+            onSelectDemoTarget={loadDemoTarget}
+            auditRun={auditRun}
+            activeTargetLabel={activeTargetLabel}
+            explainMode={explainMode}
+            onChangeExplainMode={setExplainMode}
+            onOpenIssueById={(id) => {
+              const found = (auditRun?.issues || []).find((i) => i.id === id);
+              if (found) setSelectedIssue(found);
+            }}
+            onOpenProjectDashboard={() => setActiveView("project")}
+            onRunRepoAudit={runRepoAudit}
+            onRunLiveAudit={runLiveAudit}
+            loading={loading}
+            repoJobStep={repoJobStep}
+            repoJobError={repoJobError}
+          />
+        ) : (
             <ProjectDashboard
               auditRun={auditRun}
               flowGraph={flowGraph}
@@ -500,24 +427,5 @@ export default function App() {
         onClose={() => setSelectedIssue(null)}
       />
     </>
-  );
-}
-
-function MiniStat({ label, value, color }) {
-  return (
-    <div
-      className="rounded-lg p-2.5 text-left"
-      style={{
-        backgroundColor: "var(--bg-0)",
-        border: "1px solid #27272A",
-      }}
-    >
-      <div className="text-lg font-bold tabular-nums" style={{ color }}>
-        {value}
-      </div>
-      <div className="text-[11px] uppercase" style={{ color: "var(--text-3)" }}>
-        {label}
-      </div>
-    </div>
   );
 }

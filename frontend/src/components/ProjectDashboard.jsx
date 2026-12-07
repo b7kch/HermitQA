@@ -1,3 +1,4 @@
+import { useState } from "react";
 import VerdictHeader from "./VerdictHeader";
 import AssistantPanel from "./AssistantPanel";
 import FindingsTable from "./FindingsTable";
@@ -21,56 +22,79 @@ export default function ProjectDashboard({
   onViewInGraph,
   onBackToMain,
 }) {
+  const [copiedId, setCopiedId] = useState(null);
+
   const issues = auditRun?.issues || [];
   const sastIssues = issues.filter((i) => i.engine === "SAST" || i.evidenceType === "PATTERN_MATCH");
   const dastIssues = issues.filter((i) => i.engine === "DAST" || i.evidenceType === "VERIFIED_RUNTIME");
   const previewEntries = Object.entries(fixPreviews || {}).filter(([, p]) => p && p.ok);
   const verifiedEntries = Object.entries(verificationData?.passed || {});
   const badRejected = verificationData?.rejectedBad || null;
+  const unresolvedCount = (flowGraph?.edges || []).filter((e) => e.unresolved).length;
+
+  const activeBug = selectedIssue || issues[0] || null;
+  const activeSim = activeBug?.nodeId ? fixPreviews?.[activeBug.nodeId] : null;
+
+  async function handleCopyPrompt(iss) {
+    if (!iss) return;
+    const text =
+      iss.cursorFixPrompt ||
+      `Fix ${iss.title} (${iss.target}). Reproduce: ${iss.reproduce || "N/A"}. Evidence: ${iss.evidence || ""}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(iss.id);
+      setTimeout(() => setCopiedId((prev) => (prev === iss.id ? null : prev)), 2000);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts
+    }
+  }
 
   return (
-    <div className="flex flex-col gap-6 text-left">
-      {/* Project Dashboard Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-lg sm:text-xl font-bold tracking-tight" style={{ color: "var(--text-1)" }}>
-              Project Dashboard
-            </h2>
-            {auditRun?.repo?.commit && (
+    <div className="flex flex-col gap-gutter-lg text-left">
+      {/* Top Action & Verdict Bar */}
+      <div className="flex flex-col gap-gutter-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-gutter-xs">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <h2 className="font-headline text-headline-lg text-dark-on-surface tracking-tight">Project Dashboard</h2>
+            {auditRun?.releaseGate && (
               <span
-                className="rounded px-2 py-0.5 text-[11px] font-mono"
-                style={{
-                  backgroundColor: "var(--bg-2)",
-                  border: "1px solid rgba(208, 120, 248, 0.28)",
-                  color: "var(--v-300)",
-                }}
+                role="status"
+                className={`inline-flex items-center px-gutter-sm py-0.5 rounded-full font-label text-label-md ${
+                  auditRun.releaseGate === "DO NOT SHIP"
+                    ? "bg-dark-error-container text-dark-on-error-container"
+                    : "bg-emerald-gate/15 text-emerald-gate border border-emerald-gate/40"
+                }`}
               >
+                {auditRun.releaseGate}
+              </span>
+            )}
+            {auditRun?.repo?.commit && (
+              <span className="rounded px-gutter-sm py-0.5 font-mono text-mono-sm bg-obsidian-elevated border border-obsidian-border text-royal-violet">
                 {String(auditRun.repo.commit).slice(0, 7)}
               </span>
             )}
           </div>
-          <p className="text-xs" style={{ color: "var(--text-2)" }}>
+          <p className="font-body text-body-sm text-dark-on-surface-variant">
             6-module deterministic audit workspace: SAST, DAST, Code Graph, Bugs, Simulated Preview, Final Approval.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-gutter-sm">
           {isDemoMode && demoTarget === "sample" && (
             <button
               type="button"
               onClick={onToggleBeforeAfter}
-              className="btn-primary px-3.5 py-2 text-xs font-semibold"
+              className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-gradient-to-r from-royal-purple to-dark-secondary-container text-white font-label text-label-md hover:opacity-90 transition-opacity duration-state-change ease-state-change"
             >
               {activeMode === "fixed"
-                ? "Show audit before fixes (DO NOT SHIP)"
-                : "Show audit after fixes (demo-app-fixed)"}
+                ? "Before Fixes (DO NOT SHIP)"
+                : "After Fixes (demo-app-fixed)"}
             </button>
           )}
           <button
             type="button"
             onClick={onBackToMain}
-            className="btn-ghost px-3 py-2 text-xs font-medium"
+            className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border text-dark-on-surface font-label text-label-md hover:border-royal-purple transition-colors duration-state-change ease-state-change"
           >
             ← Main Dashboard
           </button>
@@ -89,375 +113,422 @@ export default function ProjectDashboard({
         }}
       />
 
-      {/* 1. SAST Analysis */}
-      <section id="sec-sast" aria-label="SAST Analysis" className="card p-4 sm:p-5 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
+      {/* Module 1 & Module 2 (2-Column Top Grid) */}
+      <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-stretch">
+        {/* 01 · SAST Analysis */}
+        <section
+          id="sec-sast"
+          aria-label="SAST Analysis"
+          className="h-full p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col items-start gap-gutter-md"
+        >
+          <header className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div>
+              <h3 className="font-title text-title-md text-dark-on-surface">01 · SAST Analysis</h3>
+              <p className="font-body text-body-sm text-dark-on-surface-variant">
+                Static scan for hardcoded secrets, unsafe DOM/eval patterns, exposed .env, and syntax errors.
+              </p>
+            </div>
+            <span className="font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-obsidian-elevated border border-amber-warning text-amber-warning shrink-0">
+              PATTERN_MATCH ({sastIssues.length})
+            </span>
+          </header>
+
+          {sastIssues.length === 0 ? (
+            <p className="font-body text-body-sm text-emerald-gate">No SAST pattern matches found.</p>
+          ) : (
+            <div className="w-full flex flex-col gap-gutter-sm">
+              {sastIssues.map((iss) => (
+                <button
+                  key={iss.id}
+                  type="button"
+                  onClick={() => onSelectIssue(iss)}
+                  className="w-full text-left p-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border-strong hover:border-royal-purple transition-colors duration-state-change ease-state-change flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-xs"
+                >
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-label-sm uppercase shrink-0 ${
+                        iss.severity === "CRITICAL"
+                          ? "bg-dark-error-container text-dark-on-error-container"
+                          : "bg-amber-warning/15 text-amber-warning"
+                      }`}
+                    >
+                      {iss.severity}
+                    </span>
+                    <span className="font-mono text-mono-sm text-dark-on-surface truncate">{iss.title}</span>
+                  </div>
+                  <span className="font-mono text-mono-sm text-dark-on-surface-variant shrink-0">{iss.target}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 02 · DAST Analysis */}
+        <section
+          id="sec-dast"
+          aria-label="DAST Analysis"
+          className="h-full p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col items-start gap-gutter-md"
+        >
+          <header className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div>
+              <h3 className="font-title text-title-md text-dark-on-surface">02 · DAST Analysis</h3>
+              <p className="font-body text-body-sm text-dark-on-surface-variant">
+                Runtime Playwright probes for OWASP headers, CORS, empty-form 500s, canary DOM XSS, and 375×812 overflow.
+              </p>
+            </div>
+            <span className="font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-obsidian-elevated border border-emerald-gate text-emerald-gate shrink-0">
+              VERIFIED_RUNTIME ({dastIssues.length})
+            </span>
+          </header>
+
+          {dastIssues.length === 0 ? (
+            <p className="font-body text-body-sm text-emerald-gate">No DAST runtime failures detected.</p>
+          ) : (
+            <div className="w-full flex flex-col gap-gutter-sm">
+              {dastIssues.map((iss) => (
+                <button
+                  key={iss.id}
+                  type="button"
+                  onClick={() => onSelectIssue(iss)}
+                  className="w-full text-left p-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border-strong hover:border-royal-purple transition-colors duration-state-change ease-state-change flex flex-col sm:flex-row sm:items-center sm:justify-between gap-gutter-xs"
+                >
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-label-sm uppercase shrink-0 ${
+                        iss.severity === "CRITICAL"
+                          ? "bg-dark-error-container text-dark-on-error-container"
+                          : "bg-amber-warning/15 text-amber-warning"
+                      }`}
+                    >
+                      {iss.severity}
+                    </span>
+                    <span className="font-mono text-mono-sm text-dark-on-surface truncate">{iss.title}</span>
+                  </div>
+                  <span className="font-mono text-mono-sm text-dark-on-surface-variant shrink-0">{iss.owasp}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* 03 · Code Graph & Blast Radius */}
+      <section
+        id="sec-graph"
+        aria-label="Code Graph and Blast Radius"
+        className="w-full p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col items-start gap-gutter-md"
+      >
+        <header className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <h3 className="font-title text-title-md text-dark-on-surface">03 · Code Graph &amp; Blast Radius</h3>
+            <span className="font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-dark-secondary-container text-dark-on-secondary-container">
+              Nodes: {flowGraph?.nodes?.length ?? 0}
+            </span>
+            {unresolvedCount > 0 && (
+              <span className="font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-obsidian-elevated border border-dashed border-amber-warning text-amber-warning">
+                Dashed Unresolved Edges: {unresolvedCount}
+              </span>
+            )}
+          </div>
+          <span className="font-mono text-mono-sm text-dark-on-surface-variant">
+            acorn AST call-edge map (@xyflow/react)
+          </span>
+        </header>
+
+        <div className="w-full">
+          <CodeFlowGraph
+            graphData={flowGraph}
+            issues={issues}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={onSelectNode}
+            onOpenIssue={onSelectIssue}
+          />
+        </div>
+      </section>
+
+      {/* 04 · Found Bugs (Logs, Screenshots & Fix Prompts) */}
+      <section
+        id="sec-bugs"
+        aria-label="Found Bugs"
+        className="w-full p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col items-start gap-gutter-md"
+      >
+        <header className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
           <div>
-            <h3 className="text-sm sm:text-base font-semibold" style={{ color: "var(--text-1)" }}>
-              1. SAST Analysis
+            <h3 className="font-title text-title-md text-dark-on-surface">
+              04 · Found Bugs (Logs, Screenshots &amp; Fix Prompts)
             </h3>
-            <p className="text-xs" style={{ color: "var(--text-2)" }}>
-              Static folder scan for hardcoded secrets, unsafe DOM/eval patterns, exposed .env, and syntax errors.
+            <p className="font-body text-body-sm text-dark-on-surface-variant">
+              Filter by severity or evidence tag. Select any finding for reproducible commands, screenshots, and fix prompts.
             </p>
           </div>
-          <span
-            className="rounded px-2 py-0.5 text-[11px] font-semibold"
-            style={{
-              color: "var(--med)",
-              backgroundColor: "var(--med-bg)",
-              border: "1px solid rgba(245, 197, 66, 0.4)",
+        </header>
+
+        <div className="w-full">
+          <FindingsTable
+            issues={issues}
+            selectedId={selectedIssue?.id}
+            onSelect={onSelectIssue}
+            onViewInGraph={(nodeId) => {
+              onViewInGraph(nodeId);
+              document.getElementById("sec-graph")?.scrollIntoView({ behavior: "smooth" });
             }}
-          >
-            PATTERN_MATCH ({sastIssues.length})
-          </span>
+          />
         </div>
 
-        {sastIssues.length === 0 ? (
-          <p className="text-xs" style={{ color: "var(--ok)" }}>
-            No SAST pattern matches found.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {sastIssues.map((iss) => (
-              <button
-                key={iss.id}
-                type="button"
-                onClick={() => onSelectIssue(iss)}
-                className="w-full text-left rounded-lg px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 transition-colors hover:bg-white/5"
-                style={{
-                  backgroundColor: "var(--bg-0)",
-                  border: "1px solid rgba(208, 120, 248, 0.16)",
-                }}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase shrink-0"
-                    style={{
-                      color: iss.severity === "CRITICAL" ? "var(--crit)" : "var(--high)",
-                      backgroundColor: iss.severity === "CRITICAL" ? "var(--crit-bg)" : "var(--high-bg)",
-                    }}
-                  >
-                    {iss.severity}
-                  </span>
-                  <span className="text-xs sm:text-sm font-medium truncate" style={{ color: "var(--text-1)" }}>
-                    {iss.title}
-                  </span>
-                </div>
-                <span className="text-xs font-mono shrink-0" style={{ color: "var(--text-3)" }}>
-                  {iss.target}
+        {/* Inline Active Bug Detail Card (Repro + Screenshots + Copy Fix Prompt) */}
+        {activeBug && (
+          <div className="w-full p-gutter-md rounded bg-obsidian-elevated border border-obsidian-border-strong flex flex-col items-start gap-gutter-md">
+            <div className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div className="flex flex-wrap items-center gap-gutter-sm min-w-0">
+                <span
+                  className={`font-mono text-mono-sm px-gutter-sm py-0.5 rounded ${
+                    activeBug.severity === "CRITICAL"
+                      ? "bg-dark-error-container text-dark-on-error-container"
+                      : "bg-amber-warning/15 text-amber-warning"
+                  }`}
+                >
+                  {activeBug.severity} · {activeBug.evidenceType || activeBug.engine}
                 </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
+                <span className="font-mono text-mono-md text-dark-on-surface truncate">{activeBug.title}</span>
+              </div>
 
-      {/* 2. DAST Analysis */}
-      <section id="sec-dast" aria-label="DAST Analysis" className="card p-4 sm:p-5 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm sm:text-base font-semibold" style={{ color: "var(--text-1)" }}>
-              2. DAST Analysis
-            </h3>
-            <p className="text-xs" style={{ color: "var(--text-2)" }}>
-              Runtime Playwright probes for OWASP headers, CORS, empty-form 500s, canary DOM XSS, and 375px mobile overflow.
-            </p>
-          </div>
-          <span
-            className="rounded px-2 py-0.5 text-[11px] font-semibold"
-            style={{
-              color: "var(--ok)",
-              backgroundColor: "var(--ok-bg)",
-              border: "1px solid rgba(52, 211, 153, 0.4)",
-            }}
-          >
-            VERIFIED_RUNTIME ({dastIssues.length})
-          </span>
-        </div>
-
-        {dastIssues.length === 0 ? (
-          <p className="text-xs" style={{ color: "var(--ok)" }}>
-            No DAST runtime failures detected.
-          </p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            {dastIssues.map((iss) => (
               <button
-                key={iss.id}
                 type="button"
-                onClick={() => onSelectIssue(iss)}
-                className="w-full text-left rounded-lg px-3 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 transition-colors hover:bg-white/5"
-                style={{
-                  backgroundColor: "var(--bg-0)",
-                  border: "1px solid rgba(208, 120, 248, 0.16)",
-                }}
+                onClick={() => handleCopyPrompt(activeBug)}
+                className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-royal-purple text-white font-label text-label-md hover:opacity-90 transition-opacity duration-state-change ease-state-change shrink-0"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase shrink-0"
-                    style={{
-                      color: iss.severity === "CRITICAL" ? "var(--crit)" : "var(--high)",
-                      backgroundColor: iss.severity === "CRITICAL" ? "var(--crit-bg)" : "var(--high-bg)",
-                    }}
-                  >
-                    {iss.severity}
-                  </span>
-                  <span className="text-xs sm:text-sm font-medium truncate" style={{ color: "var(--text-1)" }}>
-                    {iss.title}
-                  </span>
-                </div>
-                <span className="text-xs font-mono shrink-0" style={{ color: "var(--text-3)" }}>
-                  {iss.owasp}
+                <span className="material-symbols-outlined text-body-md" aria-hidden="true">
+                  content_copy
                 </span>
+                <span>{copiedId === activeBug.id ? "Copied Fix Prompt!" : "Copy Fix Prompt"}</span>
               </button>
-            ))}
-          </div>
-        )}
-      </section>
+            </div>
 
-      {/* 3. Code Graph & Blast Radius */}
-      <section id="sec-graph" aria-label="Code Graph and Blast Radius" className="card p-4 sm:p-5 flex flex-col gap-3">
-        <div>
-          <h3 className="text-sm sm:text-base font-semibold" style={{ color: "var(--text-1)" }}>
-            3. Code Graph &amp; Blast Radius
-          </h3>
-          <p className="text-xs" style={{ color: "var(--text-2)" }}>
-            Parsed with acorn and rendered with @xyflow/react. Click any node to trace upstream routes; dashed edges mark dynamic unresolved calls.
-          </p>
-        </div>
+            <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
+              <div className="lg:col-span-7 flex flex-col items-start gap-gutter-xs min-w-0">
+                <span className="font-label text-label-sm text-dark-on-surface-variant uppercase tracking-wider">
+                  Reproducible Proof
+                </span>
+                <pre className="w-full p-gutter-sm rounded bg-obsidian-canvas border border-obsidian-border font-mono text-mono-sm text-dark-on-surface whitespace-pre-wrap break-words">
+                  {activeBug.reproduce || "No command recorded."}
+                  {activeBug.evidence ? `\n→ ${activeBug.evidence}` : ""}
+                </pre>
+              </div>
 
-        <CodeFlowGraph
-          graphData={flowGraph}
-          issues={issues}
-          selectedNodeId={selectedNodeId}
-          onSelectNode={onSelectNode}
-          onOpenIssue={onSelectIssue}
-        />
-      </section>
-
-      {/* 4. Found Bugs (Logs & Screenshots) */}
-      <section id="sec-bugs" aria-label="Found Bugs" className="card p-4 sm:p-5 flex flex-col gap-3">
-        <div>
-          <h3 className="text-sm sm:text-base font-semibold" style={{ color: "var(--text-1)" }}>
-            4. Found Bugs (Logs &amp; Screenshots)
-          </h3>
-          <p className="text-xs" style={{ color: "var(--text-2)" }}>
-            Filter by severity or evidence tag. Click any finding for reproduce curl commands, runtime logs, and captured screenshots.
-          </p>
-        </div>
-
-        <FindingsTable
-          issues={issues}
-          selectedId={selectedIssue?.id}
-          onSelect={onSelectIssue}
-          onViewInGraph={(nodeId) => {
-            onViewInGraph(nodeId);
-            document.getElementById("sec-graph")?.scrollIntoView({ behavior: "smooth" });
-          }}
-        />
-      </section>
-
-      {/* 5. Simulated Fix Preview */}
-      <section id="sec-preview" aria-label="Simulated Fix Preview" className="card p-4 sm:p-5 flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm sm:text-base font-semibold" style={{ color: "var(--text-1)" }}>
-              5. Simulated Fix Preview
-            </h3>
-            <p className="text-xs" style={{ color: "var(--text-2)" }}>
-              In-browser route, DOM, and CSS previews showing intended behavior without modifying source files.
-            </p>
-          </div>
-          <span
-            className="rounded px-2 py-0.5 text-[11px] font-semibold"
-            style={{
-              color: "var(--sim)",
-              backgroundColor: "var(--sim-bg)",
-              border: "1px solid rgba(56, 189, 248, 0.45)",
-            }}
-          >
-            Simulated preview
-          </span>
-        </div>
-
-        {previewEntries.length === 0 ? (
-          <p className="text-xs" style={{ color: "var(--text-3)" }}>
-            No simulated previews recorded for this target. Open a finding row in live mode to run an in-browser preview.
-          </p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            {previewEntries.map(([key, sim]) => (
-              <div
-                key={key}
-                className="rounded-xl p-3 flex flex-col gap-2"
-                style={{
-                  backgroundColor: "var(--bg-0)",
-                  border: "1px solid rgba(56, 189, 248, 0.3)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-semibold" style={{ color: "var(--text-1)" }}>
-                    {key}
-                  </span>
-                  <span className="text-[10px] font-semibold" style={{ color: "var(--sim)" }}>
-                    Simulated
-                  </span>
-                </div>
-                <div className="text-[11px] font-mono" style={{ color: "var(--text-3)" }}>
-                  Before: {sim.checkBefore}
-                </div>
-                <div className="text-[11px] font-mono" style={{ color: "var(--sim)" }}>
-                  After: {sim.checkAfter}
-                </div>
-                <div className="grid grid-cols-2 gap-1.5 mt-auto">
-                  {sim.beforeScreenshot && (
+              <div className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+                <div className="p-gutter-sm rounded bg-obsidian-canvas border border-crimson-blocker/60 flex flex-col items-start gap-gutter-xs">
+                  <span className="font-mono text-mono-sm text-crimson-blocker">Before (Recorded)</span>
+                  {activeBug.beforeScreenshot ? (
                     <img
-                      src={sim.beforeScreenshot}
-                      alt={`${key} before`}
-                      className="w-full rounded border"
-                      style={{ borderColor: "rgba(255, 77, 109, 0.35)" }}
+                      src={activeBug.beforeScreenshot}
+                      alt={`${activeBug.title} before`}
+                      className="w-full rounded border border-obsidian-border object-cover"
                     />
+                  ) : (
+                    <span className="font-body text-body-sm text-dark-on-surface-variant">
+                      {activeSim?.checkBefore || activeBug.evidence || "Static pattern detected."}
+                    </span>
                   )}
-                  {sim.afterScreenshot && (
+                </div>
+
+                <div className="p-gutter-sm rounded bg-obsidian-canvas border border-emerald-gate/60 flex flex-col items-start gap-gutter-xs">
+                  <span className="font-mono text-mono-sm text-emerald-gate">After (Verified)</span>
+                  {activeSim?.afterScreenshot ? (
                     <img
-                      src={sim.afterScreenshot}
-                      alt={`${key} after simulated`}
-                      className="w-full rounded border"
-                      style={{ borderColor: "rgba(56, 189, 248, 0.45)" }}
+                      src={activeSim.afterScreenshot}
+                      alt={`${activeBug.title} after`}
+                      className="w-full rounded border border-obsidian-border object-cover"
                     />
+                  ) : (
+                    <span className="font-body text-body-sm text-dark-on-surface-variant">
+                      {activeSim?.checkAfter || activeBug.fixCodeSnippet || "Guard / patch applied cleanly."}
+                    </span>
                   )}
                 </div>
               </div>
-            ))}
+            </div>
           </div>
         )}
       </section>
 
-      {/* 6. Final Approval */}
-      <section id="sec-approval" aria-label="Final Approval" className="card p-4 sm:p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm sm:text-base font-semibold" style={{ color: "var(--text-1)" }}>
-              6. Final Approval (Port 4001 Temp-Copy Gates)
-            </h3>
-            <p className="text-xs" style={{ color: "var(--text-2)" }}>
-              Every template patch is verified on an isolated copy through 6 ordered gates before human approval.
-            </p>
-          </div>
-          <span
-            className="rounded px-2 py-0.5 text-[11px] font-semibold"
-            style={{
-              color: "var(--ok)",
-              backgroundColor: "var(--ok-bg)",
-              border: "1px solid rgba(52, 211, 153, 0.45)",
-            }}
-          >
-            Verified by re-audit
-          </span>
-        </div>
+      {/* Module 5 & Module 6 (2-Column Bottom Grid) */}
+      <section
+        aria-label="Simulated fix preview and final approval"
+        className="w-full grid grid-cols-1 lg:grid-cols-2 gap-gutter-lg items-stretch"
+      >
+        {/* 05 · Simulated Fix Preview */}
+        <article
+          id="sec-preview"
+          className="h-full p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col items-start justify-between gap-gutter-md"
+        >
+          <div className="w-full flex flex-col items-start gap-gutter-md">
+            <header className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div>
+                <h3 className="font-title text-title-md text-dark-on-surface">05 · Simulated Fix Preview</h3>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">
+                  In-browser route, DOM, and CSS previews showing intended behavior without modifying source files.
+                </p>
+              </div>
+              <span className="font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-royal-purple text-white shrink-0">
+                SIMULATED
+              </span>
+            </header>
 
-        {verifiedEntries.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {verifiedEntries.map(([key, ver]) => (
-              <div
-                key={key}
-                className="rounded-xl p-3.5 flex flex-col gap-2"
-                style={{
-                  backgroundColor: "var(--bg-0)",
-                  border: "1px solid rgba(52, 211, 153, 0.35)",
-                }}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-mono font-semibold" style={{ color: "var(--text-1)" }}>
-                    {key}
-                  </span>
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
-                    style={{
-                      color: ver.verified ? "var(--ok)" : "var(--crit)",
-                      backgroundColor: ver.verified ? "var(--ok-bg)" : "var(--crit-bg)",
-                    }}
+            {previewEntries.length === 0 ? (
+              <p className="font-body text-body-sm text-dark-on-surface-variant">
+                No simulated previews recorded for this target. Open a finding in live mode to run an in-browser preview.
+              </p>
+            ) : (
+              <div className="w-full flex flex-col gap-gutter-sm">
+                {previewEntries.map(([key, sim]) => (
+                  <div
+                    key={key}
+                    className="w-full p-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border-strong flex flex-col gap-gutter-xs"
                   >
-                    {ver.verified ? "6/6 Gates Passed" : "Failed"}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-1 text-[11px] font-mono">
-                  {ver.gates?.map((g) => (
-                    <div key={g.name} className="flex items-center justify-between px-2 py-1 rounded bg-[#141419]">
-                      <span style={{ color: "var(--text-2)" }}>{g.name}</span>
-                      <span style={{ color: g.passed ? "var(--ok)" : "var(--crit)" }}>
-                        {g.passed ? "PASS" : "FAIL"}
+                    <div className="flex items-center justify-between gap-gutter-xs">
+                      <span className="font-mono text-mono-sm text-dark-on-surface font-semibold">{key}</span>
+                      <span className="font-mono text-label-sm text-royal-violet">Simulated</span>
+                    </div>
+                    <div className="font-mono text-mono-sm text-dark-on-surface-variant">
+                      - {sim.checkBefore}
+                    </div>
+                    <div className="font-mono text-mono-sm text-emerald-gate">
+                      + {sim.checkAfter}
+                    </div>
+                    {(sim.beforeScreenshot || sim.afterScreenshot) && (
+                      <div className="grid grid-cols-2 gap-gutter-xs pt-gutter-xs">
+                        {sim.beforeScreenshot && (
+                          <img
+                            src={sim.beforeScreenshot}
+                            alt={`${key} before`}
+                            className="w-full rounded border border-crimson-blocker/50"
+                          />
+                        )}
+                        {sim.afterScreenshot && (
+                          <img
+                            src={sim.afterScreenshot}
+                            alt={`${key} after simulated`}
+                            className="w-full rounded border border-royal-purple/50"
+                          />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <span className="font-mono text-mono-sm text-royal-violet">0 source files modified</span>
+        </article>
+
+        {/* 06 · Final Approval (:4001) */}
+        <article
+          id="sec-approval"
+          className="h-full p-gutter-lg rounded-md bg-obsidian-surface border border-obsidian-border flex flex-col items-start justify-between gap-gutter-md"
+        >
+          <div className="w-full flex flex-col items-start gap-gutter-md">
+            <header className="w-full flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div>
+                <h3 className="font-title text-title-md text-dark-on-surface">06 · Final Approval (:4001)</h3>
+                <p className="font-body text-body-sm text-dark-on-surface-variant">
+                  Every template patch is verified on an isolated temp copy through 6 ordered gates before human approval.
+                </p>
+              </div>
+              <span className="font-mono text-mono-sm px-gutter-sm py-0.5 rounded bg-emerald-gate text-on-success shrink-0">
+                VERIFIED
+              </span>
+            </header>
+
+            {verifiedEntries.length > 0 ? (
+              <div className="w-full flex flex-col gap-gutter-sm">
+                {verifiedEntries.map(([key, ver]) => (
+                  <div
+                    key={key}
+                    className="w-full p-gutter-sm rounded bg-obsidian-elevated border border-emerald-gate/40 flex flex-col gap-gutter-xs"
+                  >
+                    <div className="flex items-center justify-between gap-gutter-xs">
+                      <span className="font-mono text-mono-sm text-dark-on-surface font-semibold">{key}</span>
+                      <span className="font-mono text-label-sm text-emerald-gate">
+                        {ver.verified ? "6/6 Gates Passed" : "Failed"}
                       </span>
                     </div>
+                    <div className="w-full grid grid-cols-2 sm:grid-cols-3 gap-gutter-xs">
+                      {ver.gates?.map((g) => (
+                        <span
+                          key={g.name}
+                          className={`font-mono text-mono-sm px-gutter-sm py-gutter-xs rounded bg-obsidian-canvas border ${
+                            g.passed
+                              ? "border-emerald-gate text-emerald-gate"
+                              : "border-crimson-blocker text-crimson-blocker"
+                          }`}
+                        >
+                          {g.passed ? "✓" : "✕"} {g.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="font-body text-body-sm text-dark-on-surface-variant">
+                Run verification in live mode to inspect temp-copy gate results.
+              </p>
+            )}
+
+            {badRejected && (
+              <div className="w-full p-gutter-sm rounded bg-dark-error-container border border-crimson-blocker flex flex-col gap-gutter-xs">
+                <div className="flex items-center justify-between gap-gutter-xs">
+                  <span className="font-mono text-mono-sm text-dark-on-error-container font-semibold">
+                    {badRejected.title || 'Rejected Bad Patch ("always return 400")'}
+                  </span>
+                  <span className="font-mono text-label-sm uppercase text-dark-on-error-container">
+                    Failed at gate: {badRejected.gates?.find((g) => !g.passed)?.name || "behavior_preserved"}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-xs">
+                  {badRejected.gates?.map((g) => (
+                    <span
+                      key={g.name}
+                      className={`font-mono text-mono-sm px-gutter-xs py-0.5 rounded bg-obsidian-canvas border ${
+                        g.passed
+                          ? "border-emerald-gate/60 text-emerald-gate"
+                          : "border-crimson-blocker text-crimson-blocker"
+                      }`}
+                    >
+                      {g.passed ? "✓" : "✕"} {g.name}
+                    </span>
                   ))}
                 </div>
               </div>
-            ))}
+            )}
           </div>
-        ) : (
-          <p className="text-xs" style={{ color: "var(--text-3)" }}>
-            Run verification in live mode to inspect temp-copy gate results.
-          </p>
-        )}
 
-        {badRejected && (
-          <div
-            className="rounded-xl p-3.5 flex flex-col gap-2"
-            style={{
-              backgroundColor: "var(--bg-0)",
-              border: "1px solid rgba(255, 77, 109, 0.4)",
-            }}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: "var(--crit)" }}>
-                Why gates matter — Rejected bad patch
-              </span>
-              <span
-                className="rounded px-2 py-0.5 text-[10px] font-bold uppercase"
-                style={{ color: "var(--crit)", backgroundColor: "var(--crit-bg)" }}
-              >
-                Rejected
-              </span>
-            </div>
-            <p className="text-xs" style={{ color: "var(--text-2)" }}>
-              {badRejected.title}
-            </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-[11px] font-mono">
-              {badRejected.gates?.map((g) => (
-                <div key={g.name} className="flex items-center justify-between px-2 py-1 rounded bg-[#141419]">
-                  <span style={{ color: "var(--text-2)" }}>{g.name}</span>
-                  <span style={{ color: g.passed ? "var(--ok)" : "var(--crit)" }}>
-                    {g.passed ? "PASS" : "FAIL"}
-                  </span>
-                </div>
-              ))}
-            </div>
+          <div className="w-full flex flex-wrap items-center justify-start gap-gutter-sm">
+            <button
+              type="button"
+              disabled={isDemoMode}
+              title={isDemoMode ? "Recorded replay — Approve & Apply runs locally in LIVE mode" : "Open a finding to apply verified patch"}
+              onClick={() => {
+                if (!isDemoMode && activeBug) onSelectIssue(activeBug);
+              }}
+              className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-emerald-gate text-on-success font-label text-label-md hover:opacity-90 transition-opacity duration-state-change ease-state-change disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isDemoMode ? "Approve & Apply Patch (Recorded)" : "Approve & Apply Patch"}
+            </button>
+            <button
+              type="button"
+              disabled={isDemoMode}
+              title={isDemoMode ? "Recorded replay — Revert Backup runs locally in LIVE mode" : "Open a finding to revert backup"}
+              onClick={() => {
+                if (!isDemoMode && activeBug) onSelectIssue(activeBug);
+              }}
+              className="inline-flex items-center justify-center px-gutter-md py-gutter-sm rounded bg-obsidian-elevated border border-obsidian-border-strong text-dark-on-surface font-label text-label-md hover:border-royal-purple transition-colors duration-state-change ease-state-change disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Revert Backup
+            </button>
           </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2.5 pt-1">
-          <button
-            type="button"
-            disabled
-            title="Available when running locally"
-            className="btn-primary px-4 py-2 text-xs font-semibold opacity-50 cursor-not-allowed"
-          >
-            Approve &amp; Apply
-          </button>
-          <button
-            type="button"
-            disabled
-            title="Available when running locally"
-            className="btn-ghost px-4 py-2 text-xs font-medium opacity-50 cursor-not-allowed"
-          >
-            Revert
-          </button>
-          <span className="text-[11px]" style={{ color: "var(--text-3)" }}>
-            {isDemoMode
-              ? "Available when running locally (never modifies files on the hosted demo)."
-              : "Backs up originals to .hermitqa-backup/ before applying."}
-          </span>
-        </div>
+        </article>
       </section>
     </div>
   );
