@@ -10,3 +10,9 @@ backend/public/
 # Externalized demo fixtures
 demo-app/
 demo-app-fixed/
+
+# Local handover / IDE / agent artifacts
+.agent/
+HANDOVER.md
+MVP_COMPLETION.md
+FOLDER_STRUCTURE.md
