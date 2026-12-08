@@ -128,7 +128,7 @@ async function main() {
     const run1 = rewriteAuditScreenshots(rawRun1);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-001.json"), JSON.stringify(run1, null, 2), "utf8");
 
-    const flowGraph1 = buildFlowGraph(path.join(ROOT_DIR, "demo-app"), run1.issues);
+    const flowGraph1 = await buildFlowGraph(path.join(ROOT_DIR, "demo-app"), run1.issues);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "flow-graph.json"), JSON.stringify(flowGraph1, null, 2), "utf8");
 
     // 2. Simulated fix previews (M2)
@@ -209,7 +209,7 @@ async function main() {
     const run2 = rewriteAuditScreenshots(rawRun2);
     fs.writeFileSync(path.join(DEMO_OUT_DIR, "run-002-fixed.json"), JSON.stringify(run2, null, 2), "utf8");
 
-    const flowGraph2 = buildFlowGraph(path.join(ROOT_DIR, "demo-app-fixed"), run2.issues);
+    const flowGraph2 = await buildFlowGraph(path.join(ROOT_DIR, "demo-app-fixed"), run2.issues);
     fs.writeFileSync(
       path.join(DEMO_OUT_DIR, "flow-graph-fixed.json"),
       JSON.stringify(flowGraph2, null, 2),

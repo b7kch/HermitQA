@@ -13,5 +13,7 @@ if (!check.ok) {
   process.exit(1);
 }
 
-const result = runSast(check.resolvedFolder);
-console.log(JSON.stringify(result, null, 2));
+(async () => {
+  const result = await runSast(check.resolvedFolder);
+  console.log(JSON.stringify(result, null, 2));
+})();

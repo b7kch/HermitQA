@@ -6,3 +6,7 @@ backend/data/history.json
 clones/
 backend/clones/
 backend/public/
+
+# Externalized demo fixtures
+demo-app/
+demo-app-fixed/

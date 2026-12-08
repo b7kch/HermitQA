@@ -8,14 +8,41 @@ const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
 
 const IS_WIN = process.platform === "win32";
-const NPM_CLI = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
-const HAS_NPM_CLI = fs.existsSync(NPM_CLI);
 const MIN_PORT = 4100;
 const MAX_PORT = 4199;
 
+function findNpmCli() {
+  const envPath = process.env.npm_execpath;
+  if (typeof envPath === "string" && envPath.endsWith(".js") && fs.existsSync(envPath)) {
+    return envPath;
+  }
+  const candidates = [
+    path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"),
+    path.resolve(path.dirname(process.execPath), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) {
+      return candidate;
+    }
+  }
+  try {
+    const resolved = require.resolve("npm/bin/npm-cli.js");
+    if (resolved && fs.existsSync(resolved)) {
+      return resolved;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 function getNpmInvocation(args) {
-  if (HAS_NPM_CLI) {
-    return { bin: process.execPath, args: [NPM_CLI, ...args] };
+  const cliPath = findNpmCli();
+  if (cliPath) {
+    return { bin: process.execPath, args: [cliPath, ...args] };
+  }
+  if (IS_WIN) {
+    throw new Error("Could not locate npm-cli.js on Windows; refusing bare 'npm' invocation with shell: false.");
   }
   return { bin: "npm", args };
 }
@@ -76,14 +103,37 @@ async function findFreePort() {
 
 function killProcessTree(child) {
   return new Promise((resolve) => {
-    if (!child || !child.pid) return resolve();
+    if (!child || !Number.isInteger(child.pid) || child.pid <= 0) {
+      return resolve();
+    }
+    if (child.exitCode !== null || child.signalCode !== null) {
+      return resolve();
+    }
+
+    let settled = false;
+    let timer = null;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      }
+    };
+    const onExit = () => done();
+    child.once("exit", onExit);
+
     if (IS_WIN) {
       execFile(
         "taskkill",
         ["/F", "/T", "/PID", String(child.pid)],
         { timeout: 5000, shell: false },
         () => {
-          setTimeout(resolve, 300);
+          if (settled) return;
+          timer = setTimeout(() => {
+            child.removeListener("exit", onExit);
+            done();
+          }, 300);
+          if (typeof timer.unref === "function") timer.unref();
         }
       );
     } else {
@@ -96,21 +146,32 @@ function killProcessTree(child) {
           // ignore
         }
       }
-      setTimeout(() => {
+      timer = setTimeout(() => {
+        child.removeListener("exit", onExit);
         try {
-          child.kill("SIGKILL");
+          process.kill(-child.pid, "SIGKILL");
         } catch {
-          // ignore
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
         }
-        resolve();
+        done();
       }, 800);
+      if (typeof timer.unref === "function") timer.unref();
     }
   });
 }
 
-async function pollReady(url, timeoutMs = 20000) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+async function pollReady(url, timeoutMs = 20000, child = null) {
+  const startTime = Date.now();
+  while (Date.now() - startTime < timeoutMs) {
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      throw new Error(
+        `App process exited early (${child.exitCode ?? child.signalCode}) before responding at ${url}.`
+      );
+    }
     try {
       const res = await fetch(url, { redirect: "manual" });
       if (res.status >= 200 && res.status <= 399) {
@@ -135,17 +196,22 @@ async function start(dir) {
     env: { ...process.env, PORT: String(port) },
   });
 
+  if (child.stdout) {
+    child.stdout.on("data", () => {});
+  }
   let stderrTail = "";
-  child.stderr.on("data", (chunk) => {
-    stderrTail = (stderrTail + chunk.toString()).slice(-1000);
-  });
+  if (child.stderr) {
+    child.stderr.on("data", (chunk) => {
+      stderrTail = (stderrTail + chunk.toString()).slice(-1000);
+    });
+  }
 
   const stop = async () => {
     await killProcessTree(child);
   };
 
   try {
-    await pollReady(`http://127.0.0.1:${port}/`, 20000);
+    await pollReady(`http://127.0.0.1:${port}/`, 20000, child);
     return {
       port,
       url: `http://127.0.0.1:${port}`,

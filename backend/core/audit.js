@@ -1,7 +1,10 @@
 const fs = require("fs");
 const path = require("path");
 const { validateFolder, validateUrl } = require("../utils/guard");
+const { maybeEnsureDemoFixture } = require("../utils/fixtures");
+const { loadRepoConfig } = require("../utils/configLoader");
 const { runSast } = require("../engines/sast");
+const { runSca } = require("../engines/sca");
 const { runDast } = require("../engines/dast");
 const { buildFlowGraph, mapIssuesToGraph } = require("../engines/flowGraph");
 const { buildContext } = require("../src/decision/context");
@@ -15,7 +18,7 @@ const HISTORY_FILE = path.join(DATA_DIR, "history.json");
 const NO_DAST_STUB = Object.freeze({
   appBooted: false,
   checksRun: 0,
-  checksSkipped: 4,
+  checksSkipped: 8,
   endpointsProbed: 0,
   issues: [],
 });
@@ -70,7 +73,7 @@ function mergeIssues(sastIssues, dastIssues) {
   return [...remainingSast, ...mergedDast];
 }
 
-function buildAuditRun({
+async function buildAuditRun({
   runId,
   targetUrl,
   folderPath,
@@ -92,10 +95,11 @@ function buildAuditRun({
       nodes: prebuiltGraph.nodes.map((n) => ({ ...n, issueIds: [] })),
       edges: prebuiltGraph.edges,
       skippedFiles: prebuiltGraph.skippedFiles,
+      maintainabilityIssues: prebuiltGraph.maintainabilityIssues || [],
     };
     mapIssuesToGraph(flowGraph, combinedIssues);
   } else {
-    flowGraph = buildFlowGraph(resolvedFolder, combinedIssues);
+    flowGraph = await buildFlowGraph(resolvedFolder, combinedIssues);
   }
 
   const mappedIssues = combinedIssues.map((iss) => {
@@ -145,6 +149,7 @@ function buildAuditRun({
 }
 
 async function auditWorkspace({ folderPath, targetUrl }) {
+  folderPath = await maybeEnsureDemoFixture(folderPath);
   const folderCheck = validateFolder(folderPath);
   if (!folderCheck.ok) {
     const err = new Error(folderCheck.error);
@@ -165,38 +170,79 @@ async function auditWorkspace({ folderPath, targetUrl }) {
 
   const totalStart = Date.now();
   const runId = `run_${totalStart}`;
+  const repoConfig = await loadRepoConfig(folderCheck.resolvedFolder);
 
-  const [sastTimed, graphTimed] = await Promise.all([
-    Promise.resolve().then(() => {
+  const [sastTimed, scaTimed, graphTimed] = await Promise.all([
+    (async () => {
       const t0 = Date.now();
-      const sastRes = runSast(folderCheck.resolvedFolder);
+      const sastRes = await runSast(folderCheck.resolvedFolder, { config: repoConfig });
       return { res: sastRes, ms: Date.now() - t0 };
-    }),
-    Promise.resolve().then(() => {
+    })(),
+    (async () => {
       const t0 = Date.now();
-      const graphRes = buildFlowGraph(folderCheck.resolvedFolder, []);
+      const scaRes = await runSca(folderCheck.resolvedFolder);
+      return { res: scaRes, ms: Date.now() - t0 };
+    })(),
+    (async () => {
+      const t0 = Date.now();
+      const graphRes = await buildFlowGraph(folderCheck.resolvedFolder, []);
       return { res: graphRes, ms: Date.now() - t0 };
-    }),
+    })(),
   ]);
+
+  const extraStaticIssues = [
+    ...scaTimed.res.issues,
+    ...(graphTimed.res.maintainabilityIssues || []),
+  ].filter((iss) => {
+    if (repoConfig.disabledRules.includes(iss.issueType)) return false;
+    const conf = typeof iss.confidence === "number" ? iss.confidence : 0.75;
+    if (conf < repoConfig.minConfidence) return false;
+    if (repoConfig.profile === "quiet") {
+      return iss.severity === "CRITICAL" || iss.severity === "HIGH";
+    }
+    if (repoConfig.profile === "balanced") {
+      return iss.severity !== "LOW" || conf >= 0.85;
+    }
+    return true;
+  });
+
+  const combinedSastResult = {
+    filesScanned: sastTimed.res.filesScanned,
+    checksRun: sastTimed.res.checksRun + scaTimed.res.checksRun,
+    issues: [...sastTimed.res.issues, ...extraStaticIssues],
+  };
 
   let dastResult = { ...NO_DAST_STUB, issues: [] };
   let dastMs = 0;
   if (targetUrl) {
+    const routes = graphTimed.res.nodes
+      .filter((n) => n.kind === "route")
+      .map((n) => {
+        const raw = String(n.label || (n.id ? n.id.replace(/^route:/, "") : "")).trim();
+        const spaceIdx = raw.indexOf(" ");
+        if (spaceIdx === -1) return null;
+        return {
+          method: raw.slice(0, spaceIdx).toUpperCase(),
+          path: raw.slice(spaceIdx + 1).trim(),
+        };
+      })
+      .filter(Boolean);
     const dastStart = Date.now();
-    dastResult = await runDast(validatedUrl, runId);
+    dastResult = await runDast(validatedUrl, runId, { routes });
     dastMs = Date.now() - dastStart;
   }
 
-  const { auditRun, flowGraph } = buildAuditRun({
+  const { auditRun, flowGraph } = await buildAuditRun({
     runId,
     targetUrl: validatedUrl,
     folderPath,
     resolvedFolder: folderCheck.resolvedFolder,
-    sastResult: sastTimed.res,
+    sastResult: combinedSastResult,
     dastResult,
     flowGraph: graphTimed.res,
     timings: {
       sastMs: sastTimed.ms,
+      scaMs: scaTimed.ms,
       flowGraphMs: graphTimed.ms,
       dastMs,
       totalMs: Date.now() - totalStart,

@@ -2,6 +2,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
+const { ensureDemoFixtures } = require("../backend/utils/fixtures");
 
 const ROOT_DIR = path.resolve(__dirname, "..");
 
@@ -135,8 +136,9 @@ async function checkApp(name, appDir, playwright) {
 
 async function main() {
   const playwright = loadPlaywright();
-  const demoCount = await checkApp("demo-app", path.join(ROOT_DIR, "demo-app"), playwright);
-  const fixedCount = await checkApp("demo-app-fixed", path.join(ROOT_DIR, "demo-app-fixed"), playwright);
+  const { paths } = await ensureDemoFixtures({ variant: "all" });
+  const demoCount = await checkApp("demo-app", paths["demo-app"], playwright);
+  const fixedCount = await checkApp("demo-app-fixed", paths["demo-app-fixed"], playwright);
 
   if (demoCount !== 5 || fixedCount !== 0) {
     console.error(`\nMismatch! Expected 5 of 5 in demo-app and 0 of 5 in demo-app-fixed.`);

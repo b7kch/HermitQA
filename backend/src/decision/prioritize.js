@@ -47,9 +47,10 @@ function rankFindings(issues = [], graph = null) {
   const scored = issues.map((issue) => {
     const sevW = SEVERITY_WEIGHT[issue.severity] ?? 1;
     const evW = EVIDENCE_WEIGHT[issue.evidenceType] ?? 1.0;
+    const confW = typeof issue.confidence === "number" ? issue.confidence : 0.75;
     const routesAffected = countAffectedRoutes(issue.graphNodeId, graph);
     const fixFactor = issue.patchable ? 1.0 : 0.8;
-    const score = Number((sevW * evW * (1 + routesAffected) * fixFactor).toFixed(2));
+    const score = Number((sevW * evW * confW * (1 + routesAffected) * fixFactor).toFixed(2));
 
     const parts = [
       issue.severity,

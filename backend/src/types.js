@@ -15,6 +15,8 @@
  * @property {string} target
  * @property {string} evidence
  * @property {EvidenceType} evidenceType
+ * @property {"RUNTIME_PROVEN"|"AST_VERIFIED"|"SCA_VERIFIED"|"PATTERN_MATCH"} [evidenceTier]
+ * @property {number} [confidence]
  * @property {"RULE"|"AI_PROBE"} origin
  * @property {string} reproduce
  * @property {string|null} beforeScreenshot
@@ -23,6 +25,13 @@
  * @property {string} fixCodeSnippet
  * @property {string} cursorFixPrompt
  * @property {"NONE"|"SIMULATED_PREVIEW"|"REAL_VERIFIED"} fixStatus
+ * @property {string} [category]
+ * @property {Array<{file: string, line: number, fn: string}>} [stackFrames]
+ * @property {number} [count]
+ * @property {Array<string>} [sampleSelectors]
+ * @property {number} [latencyMs]
+ * @property {number} [budgetMs]
+ * @property {Array<{path: string, status: number, resourceType?: string}>} [brokenResources]
  *
  * @typedef {object} FlowGraph
  * @property {Array<object>} nodes

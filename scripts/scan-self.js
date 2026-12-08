@@ -23,12 +23,12 @@ function isExpectedRuleOrTemplate(dirRel, target) {
   return false;
 }
 
-function main() {
+async function main() {
   const blocking = [];
 
   for (const dir of TARGETS) {
     const dirRel = path.relative(ROOT_DIR, dir).replace(/\\/g, "/");
-    const result = runSast(dir);
+    const result = await runSast(dir);
     for (const issue of result.issues) {
       if (isExpectedRuleOrTemplate(dirRel, issue.target)) continue;
       if (
@@ -52,4 +52,7 @@ function main() {
   console.log("Self-scan PASSED: 0 hardcoded secrets, 0 unsafe patterns, 0 exposed .env files in backend/, frontend/src/, and scripts/.");
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

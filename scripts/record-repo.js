@@ -140,7 +140,7 @@ async function main() {
     };
 
     console.log(`Running SAST + DAST against ${runtimeHandle.url}...`);
-    const sastResult = runSast(cloneInfo.cloneDir);
+    const sastResult = await runSast(cloneInfo.cloneDir);
     const dastResult = await runDast(runtimeHandle.url, runId);
 
     const combinedIssues = mergeIssues(sastResult.issues, dastResult.issues).map((issue, idx) => ({
@@ -148,7 +148,7 @@ async function main() {
       ...issue,
     }));
 
-    const flowGraph = buildFlowGraph(cloneInfo.cloneDir, combinedIssues);
+    const flowGraph = await buildFlowGraph(cloneInfo.cloneDir, combinedIssues);
     const mappedIssues = combinedIssues.map((iss) => {
       const matchedNode = flowGraph.nodes.find((n) => n.issueIds.includes(iss.id));
       return {

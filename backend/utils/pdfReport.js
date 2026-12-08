@@ -2,12 +2,15 @@ const fs = require("fs");
 const path = require("path");
 const { chromium } = require("playwright");
 
+const IS_WIN = process.platform === "win32";
 const ROOT_DIR = path.resolve(__dirname, "..", "..");
 const ALLOWED_IMAGE_ROOTS = [
   path.join(ROOT_DIR, "backend", "screenshots"),
   path.join(ROOT_DIR, "frontend", "public", "demo"),
   path.join(ROOT_DIR, "frontend", "public", "brand"),
 ];
+const SAFE_DATA_IMAGE_RE = /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
+const ALLOWED_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 
 function escapeHtml(val) {
   return String(val ?? "")
@@ -20,7 +23,9 @@ function escapeHtml(val) {
 
 function resolveSafeImagePath(rawPath) {
   if (!rawPath || typeof rawPath !== "string") return null;
-  if (rawPath.startsWith("data:image/")) return rawPath;
+  if (rawPath.startsWith("data:")) {
+    return SAFE_DATA_IMAGE_RE.test(rawPath) ? rawPath : null;
+  }
 
   let candidate = null;
   if (rawPath.startsWith("./demo/")) {
@@ -37,14 +42,18 @@ function resolveSafeImagePath(rawPath) {
   let realCandidate;
   try {
     realCandidate = fs.realpathSync(candidate);
+    if (!fs.statSync(realCandidate).isFile()) return null;
   } catch {
     return null;
   }
 
+  const normRealCandidate = IS_WIN ? realCandidate.toLowerCase() : realCandidate;
   const allowed = ALLOWED_IMAGE_ROOTS.some((root) => {
     try {
       const realRoot = fs.realpathSync(root);
-      return realCandidate === realRoot || realCandidate.startsWith(realRoot + path.sep);
+      const normRealRoot = IS_WIN ? realRoot.toLowerCase() : realRoot;
+      const normRootWithSep = normRealRoot.endsWith(path.sep) ? normRealRoot : normRealRoot + path.sep;
+      return normRealCandidate !== normRealRoot && normRealCandidate.startsWith(normRootWithSep);
     } catch {
       return false;
     }
@@ -52,7 +61,13 @@ function resolveSafeImagePath(rawPath) {
   if (!allowed) return null;
 
   const ext = path.extname(realCandidate).toLowerCase();
-  const mime = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
+  if (!ALLOWED_IMAGE_EXTS.has(ext)) return null;
+  const mime =
+    ext === ".jpg" || ext === ".jpeg"
+      ? "image/jpeg"
+      : ext === ".webp"
+      ? "image/webp"
+      : "image/png";
   const b64 = fs.readFileSync(realCandidate).toString("base64");
   return `data:${mime};base64,${b64}`;
 }
@@ -183,11 +198,12 @@ function buildFlowGraphSvg(flowGraph) {
     .map(({ x, y, node }) => {
       const isFinding = node.status === "finding" || node.status === "crash" || (node.issueIds && node.issueIds.length > 0);
       const stroke = isFinding ? "#ef4444" : "#3f3f46";
+      const issueCount = Number(node.issueIds?.length) || 0;
       const badge =
-        node.issueIds && node.issueIds.length > 0
-          ? `<text x="${x + nodeW - 6}" y="${y + 13}" text-anchor="end" fill="#f87171" font-family="Consolas,monospace" font-size="8" font-weight="700">${
-              node.issueIds.length
-            } issue${node.issueIds.length > 1 ? "s" : ""}</text>`
+        issueCount > 0
+          ? `<text x="${x + nodeW - 6}" y="${y + 13}" text-anchor="end" fill="#f87171" font-family="Consolas,monospace" font-size="8" font-weight="700">${issueCount} issue${
+              issueCount > 1 ? "s" : ""
+            }</text>`
           : "";
       return `<g>
         <rect x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="6" fill="#141419" stroke="${stroke}" stroke-width="1.2" />
@@ -207,7 +223,7 @@ function buildFlowGraphSvg(flowGraph) {
 
   const truncatedNote =
     allNodes.length > maxNodes
-      ? `<div style="margin-top:4px;font-size:9px;color:#71717a;">Showing first ${maxNodes} of ${allNodes.length} AST nodes.</div>`
+      ? `<div style="margin-top:4px;font-size:9px;color:#71717a;">Showing first ${Number(maxNodes) || 0} of ${Number(allNodes.length) || 0} AST nodes.</div>`
       : "";
 
   return `<div style="background:#09090b;border:1px solid #27272a;border-radius:6px;padding:8px;">
@@ -231,7 +247,7 @@ function buildFlowGraphSvg(flowGraph) {
 function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }) {
   const logoUri = resolveSafeImagePath(path.join(ROOT_DIR, "frontend", "public", "brand", "hermitqa-logo.png"));
   const safeGraphUri =
-    typeof graphImageBase64 === "string" && graphImageBase64.startsWith("data:image/")
+    typeof graphImageBase64 === "string" && SAFE_DATA_IMAGE_RE.test(graphImageBase64)
       ? graphImageBase64
       : null;
 
@@ -430,7 +446,7 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
   <!-- 1. Header & Hermit's Field Report -->
   <div class="header">
     <div class="brand">
-      ${logoUri ? `<img src="${logoUri}" alt="HermitQA" />` : ""}
+      ${logoUri ? `<img src="${escapeHtml(logoUri)}" alt="HermitQA" />` : ""}
       <div>
         <h1>HermitQA — Audit &amp; Verification Report</h1>
         <p>Deterministic SAST, Playwright DAST, AST Code Graph &amp; Isolated :4001 Patch Verification</p>
@@ -459,7 +475,7 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
       nodes.length > 0
         ? buildFlowGraphSvg(flowGraph)
         : safeGraphUri
-        ? `<img class="graph-img" src="${safeGraphUri}" alt="Code Flow Graph" />`
+        ? `<img class="graph-img" src="${escapeHtml(safeGraphUri)}" alt="Code Flow Graph" />`
         : `<div style="padding:12px 14px;border-radius:6px;background:#141419;border:1px solid #27272a;color:#a1a1aa;font-size:10px;">No JavaScript AST nodes extracted for this target.</div>`
     }
     <table>
@@ -494,7 +510,7 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
 
   <!-- 3. Detailed Findings, Debug Logs & Reproducible Proofs -->
   <div class="section" style="page-break-inside: auto;">
-    <h2 class="section-title">3. Detailed Findings, Debug Logs &amp; Reproducible Proofs (${issues.length})</h2>
+    <h2 class="section-title">3. Detailed Findings, Debug Logs &amp; Reproducible Proofs (${Number(issues.length) || 0})</h2>
     ${
       issues.length === 0
         ? `<p>No security or QA blockers detected.</p>`
@@ -538,7 +554,7 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
                     <div><span class="pill fail">BEFORE (BUGGY)</span></div>
                     ${
                       beforeUri
-                        ? `<img src="${beforeUri}" alt="Before screenshot" />`
+                        ? `<img src="${escapeHtml(beforeUri)}" alt="Before screenshot" />`
                         : `<div style="margin-top:6px;color:#71717a;">No before screenshot captured.</div>`
                     }
                   </div>
@@ -546,7 +562,7 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
                     <div><span class="pill pass">AFTER (:4001 VERIFIED)</span></div>
                     ${
                       afterUri
-                        ? `<img src="${afterUri}" alt="After screenshot" />`
+                        ? `<img src="${escapeHtml(afterUri)}" alt="After screenshot" />`
                         : `<div style="margin-top:6px;color:#71717a;">Verified via deterministic runtime check.</div>`
                     }
                   </div>
@@ -597,10 +613,10 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
   <!-- 5. Coverage & Honest Scope Footer -->
   <div class="footer">
     <strong>Coverage &amp; Honest Scope:</strong>
-    Files scanned: <span class="mono">${coverage.filesScanned ?? 0}</span> ·
-    Checks run: <span class="mono">${coverage.checksRun ?? 0}</span> ·
-    Checks skipped: <span class="mono">${coverage.checksSkipped ?? 0}</span> ·
-    Endpoints probed: <span class="mono">${coverage.endpointsProbed ?? 0}</span> ·
+    Files scanned: <span class="mono">${Number(coverage.filesScanned) || 0}</span> ·
+    Checks run: <span class="mono">${Number(coverage.checksRun) || 0}</span> ·
+    Checks skipped: <span class="mono">${Number(coverage.checksSkipped) || 0}</span> ·
+    Endpoints probed: <span class="mono">${Number(coverage.endpointsProbed) || 0}</span> ·
     <strong>Not checked:</strong> ${escapeHtml((coverage.notChecked || []).join(", ") || "none")}
   </div>
 </body>
@@ -609,9 +625,16 @@ function buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 }
 
 async function generatePdfReport({ auditRun, flowGraph, verification, graphImageBase64 }) {
   const html = buildReportHtml({ auditRun, flowGraph, verification, graphImageBase64 });
-  const browser = await chromium.launch({ headless: true });
+  let browser = null;
+  let context = null;
+  let page = null;
   try {
-    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    browser = await chromium.launch({ headless: true });
+    context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1200, height: 900 },
+    });
+    page = await context.newPage();
     await page.setContent(html, { waitUntil: "load" });
     const pdfBuffer = await page.pdf({
       format: "A4",
@@ -620,7 +643,9 @@ async function generatePdfReport({ auditRun, flowGraph, verification, graphImage
     });
     return Buffer.from(pdfBuffer);
   } finally {
-    await browser.close();
+    await page?.close().catch(() => {});
+    await context?.close().catch(() => {});
+    await browser?.close().catch(() => {});
   }
 }
 

@@ -102,7 +102,7 @@ server.registerTool(
       if (!check.ok) {
         return errResult(new Error(check.error));
       }
-      const graph = buildFlowGraph(check.resolvedFolder, []);
+      const graph = await buildFlowGraph(check.resolvedFolder, []);
       const totalNodes = graph.nodes.length;
       const totalEdges = graph.edges.length;
       const truncated = totalNodes > MAX_GRAPH_NODES || totalEdges > MAX_GRAPH_EDGES;

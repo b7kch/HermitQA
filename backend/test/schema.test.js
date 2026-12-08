@@ -76,12 +76,14 @@ test("buildReportHtml escapes untrusted HTML/script in finding titles and eviden
   assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"));
 });
 
-test("live runSast attaches valid CWE identifiers to findings", () => {
+test("live runSast attaches valid CWE identifiers to findings", async () => {
   const { runSast } = require("../engines/sast");
   const demoApp = path.resolve(__dirname, "..", "..", "demo-app");
-  const result = runSast(demoApp);
+  const result = await runSast(demoApp);
   assert.ok(result.issues.length >= 2);
   for (const iss of result.issues) {
     assert.ok(typeof iss.cwe === "string" && /^CWE-\d+/.test(iss.cwe), `Missing cwe on ${iss.issueType}`);
+    assert.ok(typeof iss.confidence === "number" && iss.confidence > 0 && iss.confidence <= 1);
+    assert.ok(typeof iss.evidenceTier === "string");
   }
 });

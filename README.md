@@ -66,6 +66,9 @@ flowchart LR
 git clone https://github.com/b7kch/HermitQA.git
 cd HermitQA
 
+# Fetch demo-app and demo-app-fixed fixtures on demand (override source with DEMO_FIXTURES_REPO / DEMO_FIXTURES_REF)
+npm run fixtures:pull
+
 # Install dependencies
 npm --prefix demo-app install
 npm --prefix backend install

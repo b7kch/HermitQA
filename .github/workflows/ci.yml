@@ -17,6 +17,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm --prefix backend ci --ignore-scripts
       - run: npm run lint
+      - run: node scripts/fetch-fixtures.js
       - run: node scripts/scan-self.js
       - run: npm test
       - run: node scripts/check-demo.js

@@ -16,13 +16,15 @@ async function saveShot(page, prefix, suffix) {
 }
 
 async function runVirtualFix(targetUrl, issueType, issueId = null, runId = `sim_${Date.now()}`) {
-  let browser;
+  let browser = null;
+  let context = null;
+  let page = null;
   try {
     browser = await chromium.launch({ headless: true });
     const viewport =
       issueType === "MOBILE_OVERFLOW" ? { width: 375, height: 812 } : { width: 1280, height: 800 };
-    const context = await browser.newContext({ viewport });
-    const page = await context.newPage();
+    context = await browser.newContext({ viewport });
+    page = await context.newPage();
 
     await page.goto(targetUrl, { waitUntil: "networkidle", timeout: 8000 });
 
@@ -321,9 +323,9 @@ async function runVirtualFix(targetUrl, issueType, issueId = null, runId = `sim_
       note: `No simulated preview available for ${issueType}.`,
     };
   } finally {
-    if (browser) {
-      await browser.close();
-    }
+    await page?.close().catch(() => {});
+    await context?.close().catch(() => {});
+    await browser?.close().catch(() => {});
   }
 }
 

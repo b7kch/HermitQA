@@ -1,8 +1,10 @@
 const express = require("express");
+const helmet = require("helmet");
 const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const { validateTarget, validateFolder, validateUrl } = require("./utils/guard");
+const { maybeEnsureDemoFixture } = require("./utils/fixtures");
 const { CLONES_ROOT, parseRepoUrl, cloneRepo, cleanupClone } = require("./utils/ingest");
 const { detectStart, install, start } = require("./utils/runtime");
 const { runSast } = require("./engines/sast");
@@ -34,43 +36,82 @@ if (fs.existsSync(CLONES_ROOT)) {
   }
 }
 
+const IS_WIN = process.platform === "win32";
 const PORT = 5000;
 
-const ALLOWED_ORIGINS = new Set([
+const DEFAULT_ALLOWED_ORIGINS = [
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:4173",
   "http://127.0.0.1:4173",
-]);
+];
+
+function getAllowedOrigins() {
+  const allowed = new Set(DEFAULT_ALLOWED_ORIGINS);
+  const extra = process.env.FRONTEND_ORIGIN;
+  if (typeof extra === "string" && extra.trim()) {
+    for (const raw of extra.split(",")) {
+      const trimmed = raw.trim();
+      if (trimmed && trimmed !== "null") {
+        allowed.add(trimmed);
+      }
+    }
+  }
+  return allowed;
+}
 
 const rateMap = new Map();
+const RATE_WINDOW_MS = 60000;
+const RATE_MAP_MAX_KEYS = 5000;
+
 function apiRateLimit(req, res, next) {
+  const maxRequests = Number(process.env.HERMITQA_RATE_LIMIT_MAX) || 120;
   const key = req.ip || "127.0.0.1";
   const now = Date.now();
-  const windowMs = 60000;
-  const entry = rateMap.get(key) || { count: 0, resetAt: now + windowMs };
-  if (now > entry.resetAt) {
-    entry.count = 0;
-    entry.resetAt = now + windowMs;
+
+  if (rateMap.size >= RATE_MAP_MAX_KEYS) {
+    for (const [k, v] of rateMap) {
+      if (now > v.resetAt) rateMap.delete(k);
+    }
+    while (rateMap.size >= RATE_MAP_MAX_KEYS) {
+      const oldestKey = rateMap.keys().next().value;
+      if (oldestKey === undefined) break;
+      rateMap.delete(oldestKey);
+    }
+  }
+
+  let entry = rateMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    entry = { count: 0, resetAt: now + RATE_WINDOW_MS };
   }
   entry.count += 1;
+  rateMap.delete(key);
   rateMap.set(key, entry);
-  if (entry.count > 120) {
+
+  if (entry.count > maxRequests) {
+    const retryAfterSec = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+    res.setHeader("Retry-After", String(retryAfterSec));
     return res.status(429).json({ error: "Rate limit exceeded. Try again shortly." });
   }
   return next();
 }
 
 const app = express();
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 app.use((req, res, next) => {
+  res.setHeader("Vary", "Origin");
   const origin = req.headers.origin;
-  if (origin && ALLOWED_ORIGINS.has(origin)) {
+  if (origin && origin !== "null" && getAllowedOrigins().has(origin)) {
     res.setHeader("Access-Control-Allow-Origin", origin);
   }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "DENY");
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
@@ -81,14 +122,13 @@ app.use("/api", (req, res, next) => {
   }
   return next();
 });
-app.use("/api/export-pdf", express.json({ limit: "2mb" }));
-app.use(express.json({ limit: "100kb" }));
+app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/screenshots", express.static(path.join(__dirname, "screenshots")));
 
-function finishRepoJobNoDast(job, { runId, cloneInfo, sastResult, repoMeta, reason }) {
+async function finishRepoJobNoDast(job, { runId, cloneInfo, sastResult, repoMeta, reason }) {
   job.step = "auditing";
-  const { auditRun, flowGraph } = buildAuditRun({
+  const { auditRun, flowGraph } = await buildAuditRun({
     runId,
     targetUrl: "http://localhost:0",
     folderPath: `clones/${path.basename(cloneInfo.cloneDir)}`,
@@ -103,7 +143,9 @@ function finishRepoJobNoDast(job, { runId, cloneInfo, sastResult, repoMeta, reas
 }
 
 function loadBenchmarkPatches(repoKey) {
-  const indexPath = path.join(BENCHMARKS_DIR, "index.json");
+  if (!fs.existsSync(BENCHMARKS_DIR)) return null;
+  const realBenchDir = fs.realpathSync(BENCHMARKS_DIR);
+  const indexPath = path.join(realBenchDir, "index.json");
   if (!fs.existsSync(indexPath)) return null;
   const index = JSON.parse(fs.readFileSync(indexPath, "utf8"));
   const normalizedMap = {};
@@ -113,25 +155,43 @@ function loadBenchmarkPatches(repoKey) {
   const normalized = String(repoKey || "").trim().toLowerCase();
   const shortName = normalized.includes("/") ? normalized.split("/").pop() : normalized;
   const patchFile = normalizedMap[normalized] || normalizedMap[shortName];
-  if (!patchFile) return null;
-  const fullPath = path.join(BENCHMARKS_DIR, patchFile);
+  if (!patchFile || typeof patchFile !== "string") return null;
+
+  const fullPath = path.resolve(realBenchDir, String(patchFile));
+  const normBench = IS_WIN ? realBenchDir.toLowerCase() : realBenchDir;
+  const normBenchWithSep = normBench.endsWith(path.sep) ? normBench : normBench + path.sep;
+  const normFull = IS_WIN ? fullPath.toLowerCase() : fullPath;
+  if (normFull === normBench || !normFull.startsWith(normBenchWithSep)) {
+    return null;
+  }
   if (!fs.existsSync(fullPath)) return null;
-  return JSON.parse(fs.readFileSync(fullPath, "utf8"));
+
+  let realFullPath;
+  try {
+    realFullPath = fs.realpathSync(fullPath);
+  } catch {
+    return null;
+  }
+  const normRealFull = IS_WIN ? realFullPath.toLowerCase() : realFullPath;
+  if (normRealFull === normBench || !normRealFull.startsWith(normBenchWithSep)) {
+    return null;
+  }
+  return JSON.parse(fs.readFileSync(realFullPath, "utf8"));
 }
 
 app.get("/api/history", (req, res) => {
   res.json(readHistory());
 });
 
-app.get("/api/flow-graph", (req, res) => {
-  const folderPath = req.query.folderPath;
+app.get("/api/flow-graph", async (req, res) => {
+  const folderPath = await maybeEnsureDemoFixture(req.query.folderPath);
   const check = validateFolder(folderPath);
   if (!check.ok) {
     return res.status(400).json({ error: check.error });
   }
   try {
-    const sastResult = runSast(check.resolvedFolder);
-    const graph = buildFlowGraph(check.resolvedFolder, sastResult.issues);
+    const sastResult = await runSast(check.resolvedFolder);
+    const graph = await buildFlowGraph(check.resolvedFolder, sastResult.issues);
     return res.json(graph);
   } catch (err) {
     return res.status(500).json({ error: err.message || "Flow graph build failed." });
@@ -239,7 +299,8 @@ app.post("/api/verify-fix", async (req, res) => {
     }
   }
 
-  const check = validateTarget(url || targetUrl, folderPath);
+  const resolvedInputFolder = await maybeEnsureDemoFixture(folderPath);
+  const check = validateTarget(url || targetUrl, resolvedInputFolder);
   if (!check.ok) {
     return res.status(400).json({ error: check.error });
   }
@@ -300,10 +361,10 @@ app.post("/api/repo/analyze", (req, res) => {
       };
 
       const runId = `run_${Date.now()}`;
-      const sastResult = runSast(cloneInfo.cloneDir);
+      const sastResult = await runSast(cloneInfo.cloneDir);
 
       if (!startMeta.supported) {
-        finishRepoJobNoDast(job, {
+        await finishRepoJobNoDast(job, {
           runId,
           cloneInfo,
           sastResult,
@@ -317,7 +378,7 @@ app.post("/api/repo/analyze", (req, res) => {
       try {
         await install(cloneInfo.cloneDir);
       } catch (err) {
-        finishRepoJobNoDast(job, {
+        await finishRepoJobNoDast(job, {
           runId,
           cloneInfo,
           sastResult,
@@ -331,7 +392,7 @@ app.post("/api/repo/analyze", (req, res) => {
       try {
         runtimeHandle = await start(cloneInfo.cloneDir);
       } catch (err) {
-        finishRepoJobNoDast(job, {
+        await finishRepoJobNoDast(job, {
           runId,
           cloneInfo,
           sastResult,
@@ -343,7 +404,7 @@ app.post("/api/repo/analyze", (req, res) => {
 
       job.step = "auditing";
       const dastResult = await runDast(runtimeHandle.url, runId);
-      const { auditRun, flowGraph } = buildAuditRun({
+      const { auditRun, flowGraph } = await buildAuditRun({
         runId,
         targetUrl: runtimeHandle.url,
         folderPath: `clones/${path.basename(cloneInfo.cloneDir)}`,
@@ -431,6 +492,18 @@ app.post("/api/export-pdf", async (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: err.message || "PDF export failed." });
   }
+});
+
+app.use((err, req, res, _next) => {
+  if (res.headersSent) return _next(err);
+  if (err?.type === "entity.parse.failed" || (err instanceof SyntaxError && err.status === 400 && "body" in err)) {
+    return res.status(400).json({ error: "Invalid JSON payload." });
+  }
+  if (err?.type === "entity.too.large" || err?.status === 413) {
+    return res.status(413).json({ error: "Request body exceeds 1 MB limit." });
+  }
+  const status = err?.statusCode || err?.status || 500;
+  return res.status(status).json({ error: "Internal server error." });
 });
 
 if (require.main === module && !process.env.VERCEL) {

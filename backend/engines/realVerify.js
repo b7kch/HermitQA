@@ -2,14 +2,19 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const vm = require("vm");
-const { spawn } = require("child_process");
+const { execFile, spawn } = require("child_process");
 const { chromium } = require("playwright");
 const { runSast } = require("./sast");
 const { runDast } = require("./dast");
 const { FIX_TEMPLATES } = require("../templates/fixTemplates");
 
+const IS_WIN = process.platform === "win32";
 const SCREENSHOTS_DIR = path.resolve(__dirname, "..", "screenshots");
 const XSS_CANARY = '<img src=x onerror="window.__XSS_HIT=true">';
+
+function normalizeForCompare(p) {
+  return IS_WIN ? p.toLowerCase() : p;
+}
 
 function copyDirExcludingNodeModules(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
@@ -25,15 +30,21 @@ function copyDirExcludingNodeModules(src, dest) {
   }
 }
 
-function waitForServer(url, timeoutMs = 8000) {
+function waitForServer(url, timeoutMs = 8000, child = null) {
   const start = Date.now();
   return new Promise((resolve, reject) => {
     async function poll() {
+      if (child && (child.exitCode !== null || child.signalCode !== null)) {
+        return reject(new Error(`Server process exited early (${child.exitCode ?? child.signalCode})`));
+      }
       try {
         const res = await fetch(url);
         if (res.ok) return resolve(true);
       } catch {
         // retry
+      }
+      if (child && (child.exitCode !== null || child.signalCode !== null)) {
+        return reject(new Error(`Server process exited early (${child.exitCode ?? child.signalCode})`));
       }
       if (Date.now() - start > timeoutMs) {
         return reject(new Error(`Timed out waiting for ${url}`));
@@ -46,13 +57,54 @@ function waitForServer(url, timeoutMs = 8000) {
 
 function stopProcess(child) {
   return new Promise((resolve) => {
-    if (!child || child.killed) return resolve();
-    child.once("exit", () => resolve());
-    child.kill("SIGTERM");
-    setTimeout(() => {
-      if (!child.killed) child.kill("SIGKILL");
-      resolve();
-    }, 1500);
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+      return resolve();
+    }
+    let settled = false;
+    let timer = null;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve();
+      }
+    };
+    const onExit = () => done();
+    child.once("exit", onExit);
+
+    if (IS_WIN && Number.isInteger(child.pid) && child.pid > 0) {
+      execFile(
+        "taskkill",
+        ["/F", "/T", "/PID", String(child.pid)],
+        { timeout: 5000, shell: false },
+        () => {
+          if (settled) return;
+          timer = setTimeout(() => {
+            child.removeListener("exit", onExit);
+            done();
+          }, 300);
+          if (typeof timer.unref === "function") timer.unref();
+        }
+      );
+    } else {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+      timer = setTimeout(() => {
+        child.removeListener("exit", onExit);
+        if (child.exitCode === null && child.signalCode === null) {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
+        }
+        done();
+      }, 1500);
+      if (typeof timer.unref === "function") timer.unref();
+    }
   });
 }
 
@@ -126,8 +178,8 @@ async function verifyPatch({
   let child = null;
 
   try {
-    const baseSast = runSast(sourceFolder);
-    const baseDast = await runDast(baselineUrl, `${runId}_base`);
+    const baseSast = await runSast(sourceFolder);
+    const baseDast = await runDast(baselineUrl, `${runId}_base`, { latencyBudgetMs: 5000 });
     const baselineKeys = new Set(
       [...baseSast.issues, ...baseDast.issues].map((i) => `${i.issueType}::${i.target}`)
     );
@@ -142,18 +194,40 @@ async function verifyPatch({
     }
 
     // Gate 1: patch_valid
+    const realTempDir = fs.realpathSync(tempDir);
+    const normTempDir = normalizeForCompare(realTempDir);
+    const normTempDirWithSep = normTempDir.endsWith(path.sep) ? normTempDir : normTempDir + path.sep;
     const diffChunks = [];
     const patchedJsFiles = new Set();
     let patchDetail = "Exact find/replace matched once per edit.";
     let patchValid = Array.isArray(resolvedEdits) && resolvedEdits.length > 0;
     for (const edit of resolvedEdits) {
-      const targetFile = path.resolve(tempDir, edit.file);
-      if (!targetFile.startsWith(tempDir) || !fs.existsSync(targetFile)) {
+      const targetFile = path.resolve(realTempDir, String(edit.file || ""));
+      const normTarget = normalizeForCompare(targetFile);
+      if (
+        normTarget === normTempDir ||
+        !normTarget.startsWith(normTempDirWithSep) ||
+        !fs.existsSync(targetFile)
+      ) {
         patchValid = false;
         patchDetail = `Target file missing or outside temp dir: ${edit.file}`;
         break;
       }
-      const rawContent = fs.readFileSync(targetFile, "utf8");
+      let realTargetFile;
+      try {
+        realTargetFile = fs.realpathSync(targetFile);
+      } catch {
+        patchValid = false;
+        patchDetail = `Target file missing or outside temp dir: ${edit.file}`;
+        break;
+      }
+      const normRealTarget = normalizeForCompare(realTargetFile);
+      if (normRealTarget === normTempDir || !normRealTarget.startsWith(normTempDirWithSep)) {
+        patchValid = false;
+        patchDetail = `Target file resolves outside temp dir: ${edit.file}`;
+        break;
+      }
+      const rawContent = fs.readFileSync(realTargetFile, "utf8");
       const content = rawContent.replace(/\r\n/g, "\n");
       const findText = edit.find.replace(/\r\n/g, "\n");
       const replaceText = edit.replace.replace(/\r\n/g, "\n");
@@ -165,8 +239,8 @@ async function verifyPatch({
         break;
       }
       const updated = content.replace(findText, replaceText);
-      fs.writeFileSync(targetFile, updated, "utf8");
-      if (targetFile.endsWith(".js")) patchedJsFiles.add(targetFile);
+      fs.writeFileSync(realTargetFile, updated, "utf8");
+      if (realTargetFile.endsWith(".js")) patchedJsFiles.add(realTargetFile);
       diffChunks.push(
         `--- a/${edit.file}\n+++ b/${edit.file}\n- ${findText.replace(/\n/g, "\n- ")}\n+ ${replaceText.replace(/\n/g, "\n+ ")}`
       );
@@ -203,15 +277,34 @@ async function verifyPatch({
     const fallbackModules = path.join(sourceFolder, "node_modules");
     child = spawn(process.execPath, [path.join(tempDir, "server.js")], {
       cwd: tempDir,
+      shell: false,
       env: { ...process.env, PORT: "4001", NODE_PATH: fallbackModules },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
+    let stdoutTail = "";
+    let stderrTail = "";
+    if (child.stdout) {
+      child.stdout.on("data", (chunk) => {
+        stdoutTail = (stdoutTail + chunk.toString()).slice(-16384);
+      });
+    }
+    if (child.stderr) {
+      child.stderr.on("data", (chunk) => {
+        stderrTail = (stderrTail + chunk.toString()).slice(-16384);
+      });
+    }
+
     try {
-      await waitForServer("http://127.0.0.1:4001/", 8000);
+      await waitForServer("http://127.0.0.1:4001/", 8000, child);
       gates.push({ name: "app_boots", passed: true, detail: "Temp copy booted on port 4001." });
     } catch (err) {
-      gates.push({ name: "app_boots", passed: false, detail: err.message });
+      const logTail = (stderrTail || stdoutTail).trim();
+      gates.push({
+        name: "app_boots",
+        passed: false,
+        detail: logTail ? `${err.message} (${logTail.slice(-400)})` : err.message,
+      });
       return {
         verified: false,
         label: "Verified by re-audit",
@@ -229,8 +322,8 @@ async function verifyPatch({
       DOM_XSS: ["DOM_XSS", "UNSAFE_PATTERN"],
     };
     const targetTypes = new Set([issueType, ...(ISSUE_ALIASES[issueType] || [])]);
-    const afterSast = runSast(tempDir);
-    const afterDast = await runDast("http://127.0.0.1:4001", `${runId}_after`);
+    const afterSast = await runSast(tempDir);
+    const afterDast = await runDast("http://127.0.0.1:4001", `${runId}_after`, { latencyBudgetMs: 5000 });
     const afterIssues = [...afterSast.issues, ...afterDast.issues];
     const bugGone = !afterIssues.some((i) => targetTypes.has(i.issueType));
     gates.push({
@@ -253,6 +346,7 @@ async function verifyPatch({
     // Gate 5: no_regressions
     const baseOrigin = new URL(baselineUrl).origin;
     const newIssues = afterIssues.filter((i) => {
+      if (i.issueType === "LATENCY_BUDGET_EXCEEDED") return false;
       const normalizedTarget = i.target.replace("http://127.0.0.1:4001", baseOrigin);
       return (
         !baselineKeys.has(`${i.issueType}::${normalizedTarget}`) &&
@@ -295,11 +389,13 @@ async function verifyPatch({
     if (!fs.existsSync(SCREENSHOTS_DIR)) {
       fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
     }
-    const browser = await chromium.launch({ headless: true });
+    let browser = null;
+    let page = null;
     let afterScreenshot = null;
     try {
+      browser = await chromium.launch({ headless: true });
       const vp = issueType === "MOBILE_OVERFLOW" ? { width: 375, height: 812 } : { width: 1280, height: 800 };
-      const page = await browser.newPage({ viewport: vp });
+      page = await browser.newPage({ viewport: vp });
       await page.goto("http://127.0.0.1:4001/", { waitUntil: "networkidle", timeout: 8000 });
       if (issueType === "API_500" && (await page.locator("#coupon-input").count()) > 0) {
         await page.locator("#coupon-input").fill("");
@@ -313,7 +409,8 @@ async function verifyPatch({
       await page.screenshot({ path: path.join(SCREENSHOTS_DIR, shotName), type: "png" });
       afterScreenshot = `/screenshots/${shotName}`;
     } finally {
-      await browser.close();
+      await page?.close().catch(() => {});
+      await browser?.close().catch(() => {});
     }
 
     return {
@@ -326,7 +423,7 @@ async function verifyPatch({
   } finally {
     await stopProcess(child);
     try {
-      fs.rmSync(tempDir, { recursive: true, force: true });
+      fs.rmSync(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
       // ignore temp cleanup errors
     }

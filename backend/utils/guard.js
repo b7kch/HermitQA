@@ -23,9 +23,38 @@ function getWorkspaceRoot() {
   }
 }
 
+const IS_WIN = process.platform === "win32";
+
+function resolveCanonical(targetPath) {
+  const resolved = path.resolve(targetPath);
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    const tail = [];
+    let curr = resolved;
+    while (true) {
+      const parent = path.dirname(curr);
+      if (parent === curr) return resolved;
+      tail.unshift(path.basename(curr));
+      curr = parent;
+      try {
+        return path.join(fs.realpathSync(curr), ...tail);
+      } catch {
+        // continue walking up
+      }
+    }
+  }
+}
+
+function normalizeForCompare(p) {
+  return IS_WIN ? p.toLowerCase() : p;
+}
+
 function isInsideRoot(root, target) {
-  const relative = path.relative(root, target);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  const normRoot = normalizeForCompare(resolveCanonical(root));
+  const normTarget = normalizeForCompare(resolveCanonical(target));
+  const normRootWithSep = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
+  return normTarget !== normRoot && normTarget.startsWith(normRootWithSep);
 }
 
 function validateFolder(folderPath) {
@@ -35,6 +64,9 @@ function validateFolder(folderPath) {
 
   const workspaceRoot = getWorkspaceRoot();
   const trimmed = folderPath.trim();
+  if (!trimmed) {
+    return { ok: false, error: "folderPath is required." };
+  }
   const candidates =
     workspaceRoot === DEFAULT_WORKSPACE_ROOT || workspaceRoot === fs.realpathSync(DEFAULT_WORKSPACE_ROOT)
       ? [path.resolve(BACKEND_DIR, trimmed), path.resolve(workspaceRoot, trimmed)]
@@ -87,6 +119,10 @@ function validateUrl(targetUrl) {
 
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
     return { ok: false, error: "Only http and https URLs are allowed." };
+  }
+
+  if (parsedUrl.username || parsedUrl.password) {
+    return { ok: false, error: "URL must not contain credentials." };
   }
 
   if (!ALLOWED_HOSTS.has(parsedUrl.hostname)) {
