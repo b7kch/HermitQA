@@ -25,7 +25,7 @@ async function collectFiles(rootDir) {
         await walk(fullPath);
       } else if (entry.isFile()) {
         const rel = path.relative(rootDir, fullPath).replace(/\\/g, "/");
-        if (entry.name.endsWith(".js") || entry.name.endsWith(".mjs") || entry.name.endsWith(".cjs")) {
+        if (/\.(js|mjs|cjs|jsx|ts|tsx)$/i.test(entry.name)) {
           jsFiles.push({ fullPath, rel });
         } else {
           otherFiles.push({ fullPath, rel });

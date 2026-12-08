@@ -55,6 +55,38 @@ const JS_UNSAFE_PATTERNS = [
     snippet: "Avoid new Function(); use static functions instead.",
   },
   { name: "innerHTML =", regex: /\.innerHTML\s*=/, cwe: "CWE-79", snippet: "element.textContent = value;" },
+  {
+    name: "command injection (exec)",
+    regex: /(?:^|[^\w.])(?:exec|execSync)\s*\(\s*(?:`[^`]*\$\{[^}]+\}[^`]*`|[^)\n]*\+[^)\n]*)/,
+    cwe: "CWE-78",
+    snippet: "Use execFile/execFileSync with an argument array and shell: false.",
+  },
+  {
+    name: "path traversal (fs + path)",
+    regex:
+      /\bfs(?:Promises|p)?\.(?:readFile|readFileSync|writeFile|writeFileSync|unlink|unlinkSync|rm|rmSync|createReadStream|createWriteStream)\s*\([^)\n]*path\.(?:join|resolve)\s*\([^)\n]*\breq\./,
+    cwe: "CWE-22",
+    snippet: "Resolve the path and verify resolvedPath.startsWith(baseDir + path.sep) before fs access.",
+  },
+  {
+    name: "weak hash (md5/sha1)",
+    regex: /\bcreateHash\s*\(\s*["'](?:md5|sha1)["']\s*\)/i,
+    cwe: "CWE-328",
+    snippet: 'Use crypto.createHash("sha256") or a modern password hash (scrypt/argon2).',
+  },
+  {
+    name: "insecure cookie (httpOnly: false)",
+    regex: /\bhttpOnly\s*:\s*false\b/,
+    cwe: "CWE-614",
+    snippet: "Set httpOnly: true on session and auth cookies.",
+  },
+  {
+    name: "insecure CORS (wildcard with credentials)",
+    regex:
+      /(?:origin\s*:\s*["']\*["'][^}\n]*credentials\s*:\s*true|credentials\s*:\s*true[^}\n]*origin\s*:\s*["']\*["'])/,
+    cwe: "CWE-942",
+    snippet: "Specify an explicit allowlisted origin instead of '*' when credentials: true.",
+  },
 ];
 
 const TS_REACT_UNSAFE_PATTERNS = [

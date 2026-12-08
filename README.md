@@ -55,7 +55,7 @@ flowchart LR
 
 - Not a security guarantee: `NO BLOCKERS DETECTED` means no blockers were found by these checks.
 - **Host execution of cloned repos:** When running locally, a cloned repository's `npm start` executes on the host machine (the `"I trust this repository"` checkbox is a UI confirmation, not a security boundary). Planned fix: run clone, install, and boot inside Vercel Sandbox microVMs with a restricted network policy.
-- **Language & SAST scope:** JavaScript-only `acorn` AST parsing and pattern-based SAST rules (`innerHTML =`, `eval(`, hardcoded key prefixes, exposed `.env`).
+- **Language & SAST scope:** `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.tsx` (plus `.html` and `.py` pattern rules) with safe `acorn` AST parsing and pattern-based SAST rules (`innerHTML =`, `eval(`, `exec`/`execSync` command injection, `fs` + `path` traversal, weak `md5`/`sha1` hashes, `httpOnly: false` cookies, wildcard CORS with `credentials: true`, hardcoded key prefixes, exposed `.env`).
 - **Curated patches & verification concurrency:** Automated `:4001` temp-copy patches are curated templates only (`backend/templates/`), and verification runs one target at a time on fixed port `4001`.
 - **Probe coverage:** No authentication/session flows, CSRF, or SQL/command injection probes (`HermitQA-flawed_repo` includes `GET /api/notes/:id` as a documented expected miss under *Not checked*).
 - **Hosted demo:** The hosted site (`VITE_DEMO_MODE=true`) replays recorded runs; GitHub cloning and live audits run locally only (`process.env.VERCEL` returns `403` on `/api/*`).
@@ -129,14 +129,18 @@ claude mcp add hermitqa -- node /absolute/path/to/HermitQA/mcp/server.js
 | `HARDCODED_SECRET` | `OWASP A04:2025` | `CWE-798` |
 | `DOM_XSS` / `innerHTML =` | `OWASP A05:2025` | `CWE-79` |
 | `UNSAFE_PATTERN` (`eval(`) | `OWASP A05:2025` | `CWE-95` |
-| `MISSING_SECURITY_HEADERS` / CORS | `OWASP A02:2025` | `CWE-693` / `CWE-942` |
+| `UNSAFE_PATTERN` (command injection `exec` / `execSync`) | `OWASP A05:2025` | `CWE-78` |
+| `UNSAFE_PATTERN` (path traversal `fs` + `path`) | `OWASP A05:2025` | `CWE-22` |
+| `UNSAFE_PATTERN` (weak hash `md5` / `sha1`) | `OWASP A05:2025` | `CWE-328` |
+| `UNSAFE_PATTERN` (insecure cookie `httpOnly: false`) | `OWASP A05:2025` | `CWE-614` |
+| `MISSING_SECURITY_HEADERS` / CORS (`credentials: true` + `*`) | `OWASP A02:2025` / `A05:2025` | `CWE-693` / `CWE-942` |
 | `API_500` (stack trace leak) | `OWASP A10:2025` | `CWE-209` |
 | `EXPOSED_ENV` / `BAD_FILENAME` | `OWASP A02:2025` | `CWE-538` |
 | `SYNTAX_ERROR` | `OWASP A10:2025` | `CWE-20` |
 
 ## 7. Testing
 
-- `npm test` (`node --test backend/test/*.test.js`): **19 of 19** unit & integration tests passing across `decision/`, `guard.js` (including `HERMITQA_WORKSPACE`), `ingest.js`, `sast.js`, `flowGraph.js`, `pdfReport.js` HTML escaping, `mcp/server.js` stdio tools, Express API guards (`api.test.js`), and `AuditRun` + `cwe` schema validation.
+- `npm test` (`node --test backend/test/*.test.js`): **47 of 47** unit & integration tests passing across `decision/`, `guard.js` (including `HERMITQA_WORKSPACE`), `ingest.js`, `sast.js` (including expanded CWE-78/22/328/614/942 rules), `flowGraph.js`, `pdfReport.js` HTML escaping, `mcp/server.js` stdio tools, Express API guards (`api.test.js`), resilience (`resilience.test.js`), and `AuditRun` + `cwe` schema validation.
 - `npm run lint`: **0 errors, 0 warnings** (`eslint backend scripts mcp frontend/src`).
 - `node scripts/scan-self.js`: **PASSED** (0 secrets, 0 unsafe patterns, 0 exposed `.env` files).
 - `node scripts/verify-flaws.js`: verifies **5 of 5** planted flaws in `demo-app` and **0 of 5** in `demo-app-fixed`.
