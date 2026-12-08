@@ -21,7 +21,7 @@ export default function DemoBanner({ demoTarget = "sample", onSelectTarget, repo
               <a
                 href="https://github.com/b7kch/HermitQA-flawed_repo"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="underline font-mono"
                 style={{ color: "var(--v-300)" }}
               >

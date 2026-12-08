@@ -1,8 +1,38 @@
-import { useEffect, useState } from "react";
+import { Component, Suspense, lazy, useEffect, useState } from "react";
 import VerdictHeader from "./VerdictHeader";
 import AssistantPanel from "./AssistantPanel";
 import FindingsTable from "./FindingsTable";
-import CodeFlowGraph from "./CodeFlowGraph";
+
+const CodeFlowGraph = lazy(() => import("./CodeFlowGraph"));
+
+class FlowGraphErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-[460px] rounded-xl border border-obsidian-border bg-obsidian-surface flex items-center justify-center p-6 text-center">
+          <div className="space-y-2">
+            <p className="text-body-sm font-semibold text-dark-on-surface">
+              Unable to load Code Flow Graph
+            </p>
+            <p className="font-mono text-mono-sm text-dark-on-surface-variant">
+              The interactive graph chunk failed to load. Other audit sections remain available.
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 export default function ProjectDashboard({
   auditRun,
@@ -308,14 +338,26 @@ export default function ProjectDashboard({
         </header>
 
         <div className="w-full">
-          <CodeFlowGraph
-            graphData={flowGraph}
-            issues={issues}
-            selectedNodeId={selectedNodeId}
-            onSelectNode={onSelectNode}
-            onOpenIssue={onSelectIssue}
-            graphContainerRef={graphContainerRef}
-          />
+          <FlowGraphErrorBoundary>
+            <Suspense
+              fallback={
+                <div className="h-[460px] rounded-xl border border-obsidian-border bg-obsidian-surface flex items-center justify-center">
+                  <span className="font-mono text-mono-sm text-dark-on-surface-variant">
+                    Loading code flow graph...
+                  </span>
+                </div>
+              }
+            >
+              <CodeFlowGraph
+                graphData={flowGraph}
+                issues={issues}
+                selectedNodeId={selectedNodeId}
+                onSelectNode={onSelectNode}
+                onOpenIssue={onSelectIssue}
+                graphContainerRef={graphContainerRef}
+              />
+            </Suspense>
+          </FlowGraphErrorBoundary>
         </div>
       </section>
 

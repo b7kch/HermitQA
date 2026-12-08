@@ -230,7 +230,7 @@ export default function Sidebar({
             <a
               href="https://github.com/b7kch/HermitQA-flawed_repo"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               tabIndex={open ? 0 : -1}
               className="inline-flex items-center justify-between px-gutter-sm py-gutter-xs text-royal-violet hover:text-dark-on-surface font-body text-body-sm"
             >

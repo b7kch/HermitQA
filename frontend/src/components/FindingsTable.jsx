@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 const SEVERITY_ORDER = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
 
@@ -29,20 +29,27 @@ export default function FindingsTable({ issues, selectedId, onSelect, onViewInGr
   const [sevFilter, setSevFilter] = useState("ALL");
   const [evFilter, setEvFilter] = useState("ALL");
 
-  const filtered = (issues || []).filter((i) => {
-    if (sevFilter !== "ALL" && i.severity !== sevFilter) return false;
-    if (evFilter === "VERIFIED" && i.evidenceType !== "VERIFIED_RUNTIME") return false;
-    if (evFilter === "PATTERN" && i.evidenceType !== "PATTERN_MATCH") return false;
-    return true;
-  });
+  const filtered = useMemo(() => {
+    return (issues || []).filter((i) => {
+      if (sevFilter !== "ALL" && i.severity !== sevFilter) return false;
+      if (evFilter === "VERIFIED" && i.evidenceType !== "VERIFIED_RUNTIME") return false;
+      if (evFilter === "PATTERN" && i.evidenceType !== "PATTERN_MATCH") return false;
+      return true;
+    });
+  }, [issues, sevFilter, evFilter]);
 
-  const sorted = [...filtered].sort(
-    (a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9)
-  );
-  const primaryIssues = sorted.filter((i) => i.severity === "CRITICAL" || i.severity === "HIGH");
-  const mediumIssues = sorted.filter((i) => i.severity === "MEDIUM");
-  const visibleIssues =
-    sevFilter === "MEDIUM" || showMedium ? [...primaryIssues, ...mediumIssues] : primaryIssues;
+  const { mediumIssues, visibleIssues } = useMemo(() => {
+    const sorted = [...filtered].sort(
+      (a, b) => (SEVERITY_ORDER[a.severity] ?? 9) - (SEVERITY_ORDER[b.severity] ?? 9)
+    );
+    const primary = sorted.filter((i) => i.severity === "CRITICAL" || i.severity === "HIGH");
+    const medium = sorted.filter((i) => i.severity === "MEDIUM");
+    const visible = sevFilter === "MEDIUM" || showMedium ? [...primary, ...medium] : primary;
+    return { primaryIssues: primary, mediumIssues: medium, visibleIssues: visible };
+  }, [filtered, sevFilter, showMedium]);
+
+  const handleSevFilter = useCallback((id) => setSevFilter(id), []);
+  const handleEvFilter = useCallback((id) => setEvFilter(id), []);
 
   if (!issues || issues.length === 0) {
     return (
@@ -74,7 +81,7 @@ export default function FindingsTable({ issues, selectedId, onSelect, onViewInGr
             <FilterChip
               key={f.id}
               active={sevFilter === f.id}
-              onClick={() => setSevFilter(f.id)}
+              onClick={() => handleSevFilter(f.id)}
               label={f.label}
             />
           ))}
@@ -89,7 +96,7 @@ export default function FindingsTable({ issues, selectedId, onSelect, onViewInGr
             <FilterChip
               key={f.id}
               active={evFilter === f.id}
-              onClick={() => setEvFilter(f.id)}
+              onClick={() => handleEvFilter(f.id)}
               label={f.label}
             />
           ))}

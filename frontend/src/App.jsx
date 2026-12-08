@@ -1,3 +1,4 @@
+/* global AbortController */
 import { useEffect, useRef, useState } from "react";
 import AppShell from "./components/AppShell";
 import MainDashboard from "./components/MainDashboard";
@@ -323,16 +324,20 @@ export default function App() {
   }
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+
     if (IS_DEMO_MODE) {
       loadDemoTarget("sample");
       Promise.all([
-        fetch("./demo/run-001.json", { cache: "no-store" })
+        fetch("./demo/run-001.json", { cache: "no-store", signal })
           .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-        fetch("./demo/repos/flawed-repo/run.json", { cache: "no-store" })
+          .catch((err) => (err?.name === "AbortError" ? null : null)),
+        fetch("./demo/repos/flawed-repo/run.json", { cache: "no-store", signal })
           .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
+          .catch((err) => (err?.name === "AbortError" ? null : null)),
       ]).then(([sampleRun, repoRun]) => {
+        if (signal.aborted) return;
         const list = [];
         if (sampleRun) {
           list.push({ key: "sample", target: "sample", label: "Sample app (demo-app)", run: sampleRun });
@@ -349,9 +354,10 @@ export default function App() {
         setProjectsList(list);
       });
     } else {
-      fetch(`${API_BASE}/api/history`)
+      fetch(`${API_BASE}/api/history`, { signal })
         .then((r) => (r.ok ? r.json() : []))
         .then((hist) => {
+          if (signal.aborted) return;
           if (Array.isArray(hist) && hist.length > 0) {
             const list = [...hist].reverse().map((run, idx) => ({
               key: run.runId || `hist-${idx}`,
@@ -364,8 +370,12 @@ export default function App() {
             setProjectsList(list);
           }
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (err?.name === "AbortError") return;
+        });
     }
+
+    return () => controller.abort();
   }, []);
 
   const activeTargetLabel = IS_DEMO_MODE
