@@ -16,6 +16,9 @@ jobs:
           node-version: "20"
       - run: npm ci --ignore-scripts
       - run: npm --prefix backend ci --ignore-scripts
+      - name: Install Playwright Chromium
+        working-directory: backend
+        run: npx playwright install --with-deps --only-shell chromium
       - run: npm run lint
       - run: node scripts/fetch-fixtures.js
       - run: node scripts/scan-self.js
