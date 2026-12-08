@@ -1,9 +1,10 @@
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { validateFolder, validateUrl } = require("../utils/guard");
 const { maybeEnsureDemoFixture } = require("../utils/fixtures");
 const { loadRepoConfig } = require("../utils/configLoader");
-const { runSast } = require("../engines/sast");
+const { runSast, collectFiles } = require("../engines/sast");
 const { runSca } = require("../engines/sca");
 const { runDast } = require("../engines/dast");
 const { buildFlowGraph, mapIssuesToGraph } = require("../engines/flowGraph");
@@ -13,7 +14,18 @@ const { rankFindings } = require("../src/decision/prioritize");
 const { evaluateVerdict } = require("../src/decision/verdict");
 
 const DATA_DIR = path.resolve(__dirname, "..", "data");
-const HISTORY_FILE = path.join(DATA_DIR, "history.json");
+const DEFAULT_HISTORY_FILE = path.join(DATA_DIR, "history.json");
+const TMP_HISTORY_FILE = path.join(os.tmpdir(), "hermitqa-history.json");
+const MAX_HISTORY = 50;
+
+let memoryHistory = [];
+
+function getHistoryFilePath() {
+  if (process.env.VERCEL === "1") {
+    return TMP_HISTORY_FILE;
+  }
+  return DEFAULT_HISTORY_FILE;
+}
 
 const NO_DAST_STUB = Object.freeze({
   appBooted: false,
@@ -23,26 +35,51 @@ const NO_DAST_STUB = Object.freeze({
   issues: [],
 });
 
-function readHistory() {
-  if (!fs.existsSync(HISTORY_FILE)) {
-    return [];
-  }
+async function readHistory() {
+  const targetFile = getHistoryFilePath();
   try {
-    const raw = fs.readFileSync(HISTORY_FILE, "utf8");
+    const raw = await fs.promises.readFile(targetFile, "utf8");
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    memoryHistory = list.slice(-MAX_HISTORY);
+    return memoryHistory;
+  } catch (err) {
+    if (err && (err.code === "ENOENT" || err.code === "EROFS")) {
+      return [...memoryHistory];
+    }
+    return [...memoryHistory];
   }
 }
 
-function appendHistory(run) {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
+async function writeHistoryAtomic(filePath, history) {
+  const dir = path.dirname(filePath);
+  await fs.promises.mkdir(dir, { recursive: true });
+  const tmpFile = path.join(
+    dir,
+    `.history-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.tmp`
+  );
+  await fs.promises.writeFile(tmpFile, JSON.stringify(history, null, 2), "utf8");
+  await fs.promises.rename(tmpFile, filePath);
+}
+
+async function appendHistory(run) {
+  const current = await readHistory();
+  const next = [...current, run].slice(-MAX_HISTORY);
+  memoryHistory = next;
+
+  const targetFile = getHistoryFilePath();
+  try {
+    await writeHistoryAtomic(targetFile, next);
+  } catch (err) {
+    if (err && (err.code === "EROFS" || err.code === "EACCES" || err.code === "EPERM") && targetFile !== TMP_HISTORY_FILE) {
+      try {
+        await writeHistoryAtomic(TMP_HISTORY_FILE, next);
+      } catch {
+        // Keep in-memory fallback
+      }
+    }
   }
-  const history = readHistory();
-  history.push(run);
-  fs.writeFileSync(HISTORY_FILE, JSON.stringify(history, null, 2), "utf8");
+  return next;
 }
 
 function mergeIssues(sastIssues, dastIssues) {
@@ -171,11 +208,17 @@ async function auditWorkspace({ folderPath, targetUrl }) {
   const totalStart = Date.now();
   const runId = `run_${totalStart}`;
   const repoConfig = await loadRepoConfig(folderCheck.resolvedFolder);
+  const collectedFiles = await collectFiles(folderCheck.resolvedFolder, {
+    ignorePaths: repoConfig.ignorePaths,
+  });
 
   const [sastTimed, scaTimed, graphTimed] = await Promise.all([
     (async () => {
       const t0 = Date.now();
-      const sastRes = await runSast(folderCheck.resolvedFolder, { config: repoConfig });
+      const sastRes = await runSast(folderCheck.resolvedFolder, {
+        config: repoConfig,
+        files: collectedFiles,
+      });
       return { res: sastRes, ms: Date.now() - t0 };
     })(),
     (async () => {
@@ -185,7 +228,9 @@ async function auditWorkspace({ folderPath, targetUrl }) {
     })(),
     (async () => {
       const t0 = Date.now();
-      const graphRes = await buildFlowGraph(folderCheck.resolvedFolder, []);
+      const graphRes = await buildFlowGraph(folderCheck.resolvedFolder, [], {
+        files: collectedFiles,
+      });
       return { res: graphRes, ms: Date.now() - t0 };
     })(),
   ]);
@@ -250,13 +295,15 @@ async function auditWorkspace({ folderPath, targetUrl }) {
   });
 
   if (process.env.HERMITQA_NO_HISTORY !== "1") {
-    appendHistory(auditRun);
+    await appendHistory(auditRun);
   }
   return { auditRun, flowGraph };
 }
 
 module.exports = {
   NO_DAST_STUB,
+  MAX_HISTORY,
+  getHistoryFilePath,
   readHistory,
   appendHistory,
   mergeIssues,

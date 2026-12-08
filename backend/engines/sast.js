@@ -408,10 +408,12 @@ async function scanSingleFile(folderPath, filePath) {
 
 async function runSast(folderPath, options = {}) {
   const config = options.config || (await loadRepoConfig(folderPath));
-  const files = await collectFiles(folderPath, {
-    includeFixtures: Boolean(options.includeFixtures),
-    ignorePaths: config.ignorePaths,
-  });
+  const files = Array.isArray(options.files)
+    ? options.files
+    : await collectFiles(folderPath, {
+        includeFixtures: Boolean(options.includeFixtures),
+        ignorePaths: config.ignorePaths,
+      });
 
   const issues = [];
   let checksRun = 0;
@@ -436,4 +438,4 @@ async function runSast(folderPath, options = {}) {
   };
 }
 
-module.exports = { runSast };
+module.exports = { runSast, collectFiles };

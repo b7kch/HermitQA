@@ -200,8 +200,21 @@ function collectMaintainabilityIssues(ast, fileRel) {
   return issues;
 }
 
-async function buildFlowGraph(folderPath, issues = []) {
-  const { jsFiles, otherFiles } = await collectFiles(folderPath);
+async function buildFlowGraph(folderPath, issues = [], options = {}) {
+  const { jsFiles, otherFiles } = Array.isArray(options.files)
+    ? options.files.reduce(
+        (acc, fullPath) => {
+          const rel = path.relative(folderPath, fullPath).replace(/\\/g, "/");
+          if (fullPath.endsWith(".js") || fullPath.endsWith(".mjs") || fullPath.endsWith(".cjs")) {
+            acc.jsFiles.push({ fullPath, rel });
+          } else {
+            acc.otherFiles.push({ fullPath, rel });
+          }
+          return acc;
+        },
+        { jsFiles: [], otherFiles: [] }
+      )
+    : await collectFiles(folderPath);
   const nodesMap = new Map();
   const edgesMap = new Map();
   const functionRanges = [];

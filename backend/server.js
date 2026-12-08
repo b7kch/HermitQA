@@ -179,8 +179,18 @@ function loadBenchmarkPatches(repoKey) {
   return JSON.parse(fs.readFileSync(realFullPath, "utf8"));
 }
 
-app.get("/api/history", (req, res) => {
-  res.json(readHistory());
+const MAX_CONCURRENT_AUDITS = 2;
+const MAX_CONCURRENT_VERIFICATIONS = 1;
+let activeAudits = 0;
+let activeVerifications = 0;
+const trackedChildren = new Set();
+
+app.get("/api/history", async (req, res, next) => {
+  try {
+    res.json(await readHistory());
+  } catch (err) {
+    next(err);
+  }
 });
 
 app.get("/api/flow-graph", async (req, res) => {
@@ -215,7 +225,16 @@ app.post("/api/preview-fix", async (req, res) => {
   }
 });
 
-app.post("/api/verify-fix", async (req, res) => {
+app.post("/api/verify-fix", async (req, res, next) => {
+  if (activeVerifications >= MAX_CONCURRENT_VERIFICATIONS) {
+    res.set("Retry-After", "5");
+    return res.status(429).json({
+      error: "A fix verification is already running. Please retry shortly.",
+      code: "TOO_MANY_REQUESTS",
+    });
+  }
+  activeVerifications += 1;
+  try {
   const { url, targetUrl, folderPath, issueType, templateId, repoUrl, repoName, useBadPatch } = req.body || {};
 
   if (repoUrl || repoName) {
@@ -321,6 +340,11 @@ app.post("/api/verify-fix", async (req, res) => {
   } catch (err) {
     return res.status(500).json({ error: err.message || "Verification failed." });
   }
+  } catch (err) {
+    return next(err);
+  } finally {
+    activeVerifications = Math.max(0, activeVerifications - 1);
+  }
 });
 
 app.post("/api/repo/analyze", (req, res) => {
@@ -413,7 +437,7 @@ app.post("/api/repo/analyze", (req, res) => {
         dastResult,
         repo: repoMeta,
       });
-      appendHistory(auditRun);
+      await appendHistory(auditRun);
       job.result = { auditRun, flowGraph };
       job.step = "stopping";
     } catch (err) {
@@ -452,6 +476,14 @@ app.get("/api/repo/status/:id", (req, res) => {
 });
 
 app.post("/api/audit", async (req, res) => {
+  if (activeAudits >= MAX_CONCURRENT_AUDITS) {
+    res.set("Retry-After", "5");
+    return res.status(429).json({
+      error: "Too many concurrent audits. Please retry shortly.",
+      code: "TOO_MANY_REQUESTS",
+    });
+  }
+
   const body = req.body || {};
   const targetUrl = body.targetUrl || body.url;
   const folderPath = body.folderPath;
@@ -460,6 +492,7 @@ app.post("/api/audit", async (req, res) => {
     return res.status(400).json({ error: validation.error });
   }
 
+  activeAudits += 1;
   try {
     const { auditRun } = await auditWorkspace({
       folderPath,
@@ -468,6 +501,8 @@ app.post("/api/audit", async (req, res) => {
     return res.json(auditRun);
   } catch (err) {
     return res.status(err.statusCode || 500).json({ error: err.message || "Audit failed." });
+  } finally {
+    activeAudits = Math.max(0, activeAudits - 1);
   }
 });
 
@@ -503,13 +538,47 @@ app.use((err, req, res, _next) => {
     return res.status(413).json({ error: "Request body exceeds 1 MB limit." });
   }
   const status = err?.statusCode || err?.status || 500;
-  return res.status(status).json({ error: "Internal server error." });
+  const code = err?.code || (status === 429 ? "TOO_MANY_REQUESTS" : "INTERNAL_ERROR");
+  const message = status >= 500 ? "Internal server error." : err?.message || "Request failed.";
+  return res.status(status).json({ error: message, code });
 });
 
+function cleanupTrackedChildren() {
+  for (const child of trackedChildren) {
+    try {
+      if (child && !child.killed) {
+        child.kill("SIGTERM");
+      }
+    } catch {
+      // ignore cleanup errors
+    }
+  }
+  trackedChildren.clear();
+}
+
 if (require.main === module && !process.env.VERCEL) {
-  app.listen(PORT, "127.0.0.1", () => {
+  const server = app.listen(PORT, "127.0.0.1", () => {
     console.log(`HermitQA backend listening on http://127.0.0.1:${PORT}`);
   });
+  const handleShutdown = () => {
+    cleanupTrackedChildren();
+    server.close(() => process.exit(0));
+  };
+  process.on("SIGINT", handleShutdown);
+  process.on("SIGTERM", handleShutdown);
 }
+
+app._testInternals = {
+  getActiveAudits: () => activeAudits,
+  setActiveAudits: (v) => {
+    activeAudits = v;
+  },
+  getActiveVerifications: () => activeVerifications,
+  setActiveVerifications: (v) => {
+    activeVerifications = v;
+  },
+  trackedChildren,
+  cleanupTrackedChildren,
+};
 
 module.exports = app;
